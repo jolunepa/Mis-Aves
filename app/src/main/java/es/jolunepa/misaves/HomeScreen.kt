@@ -119,7 +119,16 @@ fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> 
                         Spacer(Modifier.width(6.dp)); Text("Cambiar carpeta (${state.root?.substringAfterLast('/') ?: ""})", color = C.Sub, fontSize = 13.sp)
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("Mis Aves v${BuildConfig.VERSION_NAME} · creada por jolunepa", color = C.Sub, fontSize = 12.sp)
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Mis Aves v${BuildConfig.VERSION_NAME} · creada por ", color = C.Sub, fontSize = 12.sp)
+                        // Al pulsar el nombre se abre su Instagram (en la app de Instagram si está instalada)
+                        Text(
+                            "jolunepa", color = C.Acc, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { openInstagram(ctx) }.padding(horizontal = 2.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
         }
@@ -199,4 +208,13 @@ fun <T> SortButton(options: List<T>, current: T, label: (T) -> String, title: St
             }
         }
     }
+}
+
+
+/** Abre el perfil de Instagram de jolunepa: en la app si está instalada; si no, en el navegador. */
+fun openInstagram(ctx: android.content.Context) {
+    val uri = android.net.Uri.parse("https://www.instagram.com/jolunepa/")
+    val view = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+    try { ctx.startActivity(android.content.Intent(view).setPackage("com.instagram.android")) }
+    catch (e: Exception) { runCatching { ctx.startActivity(view) } }
 }
