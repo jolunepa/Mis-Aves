@@ -15,6 +15,7 @@ data class Photo(
     val relPath: String,
     val volume: String,
     val taken: Long,
+    val added: Long,
     val size: Long,
     val width: Int,
     val height: Int,
@@ -25,6 +26,56 @@ data class Species(val folder: String, val photos: List<Photo>) {
     val common: String get() = folder.substringBefore(" (").trim()
     val scientific: String get() = if (folder.contains(" (")) folder.substringAfter(" (").removeSuffix(")").trim() else ""
     val cover: Photo get() = photos.first()
+    val lastAdded: Long by lazy { photos.maxOf { it.added } }
+}
+
+/** Formas de ordenar las especies del inicio. */
+enum class SpeciesSort(val label: String) {
+    NAME_AZ("Nombre (A-Z)"),
+    NAME_ZA("Nombre (Z-A)"),
+    TAKEN_NEW("Última foto tomada (reciente primero)"),
+    TAKEN_OLD("Última foto tomada (antigua primero)"),
+    ADDED_NEW("Última foto añadida a la galería"),
+    COUNT("Número de fotos (más primero)"),
+    COUNT_LESS("Número de fotos (menos primero)"),
+}
+
+/** Formas de ordenar las fotos dentro de una carpeta. */
+enum class PhotoSort(val label: String) {
+    TAKEN_NEW("Fecha de captura (reciente primero)"),
+    TAKEN_OLD("Fecha de captura (antigua primero)"),
+    ADDED_NEW("Fecha añadida a la galería (reciente primero)"),
+    ADDED_OLD("Fecha añadida a la galería (antigua primero)"),
+    NAME_AZ("Nombre de archivo (A-Z)"),
+    NAME_ZA("Nombre de archivo (Z-A)"),
+    SIZE("Tamaño (mayor primero)"),
+}
+
+fun sortSpecies(list: List<Species>, how: SpeciesSort): List<Species> {
+    val col = Collator.getInstance(Locale("es", "ES")).apply { strength = Collator.PRIMARY }
+    val byName = Comparator<Species> { a, b -> col.compare(a.common, b.common) }
+    return when (how) {
+        SpeciesSort.NAME_AZ -> list.sortedWith(byName)
+        SpeciesSort.NAME_ZA -> list.sortedWith(byName.reversed())
+        SpeciesSort.TAKEN_NEW -> list.sortedByDescending { it.cover.taken }
+        SpeciesSort.TAKEN_OLD -> list.sortedBy { it.cover.taken }
+        SpeciesSort.ADDED_NEW -> list.sortedByDescending { it.lastAdded }
+        SpeciesSort.COUNT -> list.sortedWith(compareByDescending<Species> { it.photos.size }.then(byName))
+        SpeciesSort.COUNT_LESS -> list.sortedWith(compareBy<Species> { it.photos.size }.then(byName))
+    }
+}
+
+fun sortPhotos(list: List<Photo>, how: PhotoSort): List<Photo> {
+    val col = Collator.getInstance(Locale("es", "ES")).apply { strength = Collator.SECONDARY }
+    return when (how) {
+        PhotoSort.TAKEN_NEW -> list.sortedByDescending { it.taken }
+        PhotoSort.TAKEN_OLD -> list.sortedBy { it.taken }
+        PhotoSort.ADDED_NEW -> list.sortedByDescending { it.added }
+        PhotoSort.ADDED_OLD -> list.sortedBy { it.added }
+        PhotoSort.NAME_AZ -> list.sortedWith { a, b -> col.compare(a.name, b.name) }
+        PhotoSort.NAME_ZA -> list.sortedWith { a, b -> col.compare(b.name, a.name) }
+        PhotoSort.SIZE -> list.sortedByDescending { it.size }
+    }
 }
 
 fun normal(s: String): String =
@@ -38,6 +89,10 @@ object Prefs {
     fun setCols(ctx: Context, v: Int) = p(ctx).edit().putInt("cols", v).apply()
     fun favs(ctx: Context): Set<String> = p(ctx).getStringSet("favs", emptySet()) ?: emptySet()
     fun setFavs(ctx: Context, v: Set<String>) = p(ctx).edit().putStringSet("favs", v).apply()
+    fun speciesSort(ctx: Context): SpeciesSort = runCatching { SpeciesSort.valueOf(p(ctx).getString("ssort", null)!!) }.getOrDefault(SpeciesSort.NAME_AZ)
+    fun setSpeciesSort(ctx: Context, v: SpeciesSort) = p(ctx).edit().putString("ssort", v.name).apply()
+    fun photoSort(ctx: Context): PhotoSort = runCatching { PhotoSort.valueOf(p(ctx).getString("psort", null)!!) }.getOrDefault(PhotoSort.TAKEN_NEW)
+    fun setPhotoSort(ctx: Context, v: PhotoSort) = p(ctx).edit().putString("psort", v.name).apply()
 }
 
 object Repo {
@@ -55,6 +110,7 @@ object Repo {
             MediaStore.Images.Media.WIDTH,
             MediaStore.Images.Media.HEIGHT,
             MediaStore.Images.Media.MIME_TYPE,
+            MediaStore.Images.Media.DATE_ADDED,
         )
         val out = ArrayList<Photo>()
         ctx.contentResolver.query(collection, proj, selection, args, null)?.use { c ->
@@ -63,6 +119,7 @@ object Repo {
             val iTak = c.getColumnIndexOrThrow(proj[4]); val iMod = c.getColumnIndexOrThrow(proj[5])
             val iSize = c.getColumnIndexOrThrow(proj[6]); val iW = c.getColumnIndexOrThrow(proj[7])
             val iH = c.getColumnIndexOrThrow(proj[8]); val iMime = c.getColumnIndexOrThrow(proj[9])
+            val iAdd = c.getColumnIndexOrThrow(proj[10])
             while (c.moveToNext()) {
                 val id = c.getLong(iId)
                 val vol = c.getString(iVol) ?: MediaStore.VOLUME_EXTERNAL_PRIMARY
@@ -74,6 +131,7 @@ object Repo {
                     relPath = (c.getString(iRel) ?: "").trimEnd('/'),
                     volume = vol,
                     taken = taken,
+                    added = c.getLong(iAdd) * 1000,
                     size = c.getLong(iSize),
                     width = c.getInt(iW),
                     height = c.getInt(iH),

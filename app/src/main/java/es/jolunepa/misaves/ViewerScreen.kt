@@ -43,7 +43,7 @@ import me.saket.telephoto.zoomable.rememberZoomableState
 fun ViewerScreen(act: MainActivity, state: AppState, key: String, start: Int, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val photos = remember(state.species, key) { state.photosFor(key) }
+    val photos = remember(state.species, key, state.photoSort) { state.photosFor(key) }
     if (photos.isEmpty()) { LaunchedEffect(Unit) { onBack() }; return }
     val pager = rememberPagerState(initialPage = start.coerceIn(0, photos.lastIndex)) { photos.size }
     var showUi by remember { mutableStateOf(false) }

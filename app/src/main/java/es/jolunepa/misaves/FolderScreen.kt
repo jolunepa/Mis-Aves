@@ -60,7 +60,7 @@ fun Modifier.pinchColumns(onBigger: () -> Unit, onSmaller: () -> Unit): Modifier
 fun FolderScreen(act: MainActivity, state: AppState, key: String, onBack: () -> Unit, onOpenPhoto: (Int) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val photos = remember(state.species, state.favs, key) { state.photosFor(key) }
+    val photos = remember(state.species, state.favs, key, state.photoSort) { state.photosFor(key) }
     var selected by remember(key) { mutableStateOf<Set<Long>>(emptySet()) }
     val selecting = selected.isNotEmpty()
     var dest by remember { mutableStateOf<DestMode?>(null) }
@@ -91,6 +91,8 @@ fun FolderScreen(act: MainActivity, state: AppState, key: String, onBack: () -> 
                     Text(title, color = C.Light, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${photos.size} fotos", color = C.Sub, fontSize = 13.sp)
                 }
+                SortButton(PhotoSort.entries, state.photoSort, { it.label }, "Ordenar fotos") { state.changePhotoSort(it) }
+                Spacer(Modifier.width(8.dp))
             }
         }
         if (photos.isEmpty()) {

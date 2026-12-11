@@ -1,5 +1,3 @@
-- Primera versión de Mis Aves.
-- Especies con buscador y la última foto como miniatura.
-- Cuadrícula que se ajusta pellizcando.
-- Foto a pantalla completa con zoom, datos EXIF y compartir.
-- Copiar, mover, cambiar nombre y borrar fotos.
+- Ordenar las especies del inicio: por nombre, por la última foto tomada, por la última añadida a la galería o por número de fotos.
+- Ordenar las fotos de cada carpeta: por fecha de captura, fecha añadida a la galería, nombre o tamaño.
+- El orden que elijas se queda guardado.

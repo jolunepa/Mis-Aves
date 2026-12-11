@@ -65,10 +65,16 @@ class AppState(private val ctx: Context) {
     var loading by mutableStateOf(true)
     var favs by mutableStateOf(Prefs.favs(ctx))
     var cols by mutableIntStateOf(Prefs.cols(ctx))
+    var speciesSort by mutableStateOf(Prefs.speciesSort(ctx))
+    var photoSort by mutableStateOf(Prefs.photoSort(ctx))
+    fun changeSpeciesSort(v: SpeciesSort) { speciesSort = v; Prefs.setSpeciesSort(ctx, v) }
+    fun changePhotoSort(v: PhotoSort) { photoSort = v; Prefs.setPhotoSort(ctx, v) }
 
-    fun photosFor(key: String): List<Photo> =
-        if (key == FAV_KEY) species.flatMap { it.photos }.filter { it.id.toString() in favs }.sortedByDescending { it.taken }
-        else species.firstOrNull { it.folder == key }?.photos ?: emptyList()
+    fun photosFor(key: String): List<Photo> = sortPhotos(
+        if (key == FAV_KEY) species.flatMap { it.photos }.filter { it.id.toString() in favs }
+        else species.firstOrNull { it.folder == key }?.photos ?: emptyList(),
+        photoSort,
+    )
 
     fun isFav(p: Photo) = p.id.toString() in favs
     fun toggleFav(p: Photo) {

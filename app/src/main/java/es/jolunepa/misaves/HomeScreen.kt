@@ -10,11 +10,15 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -36,10 +40,10 @@ import coil.compose.AsyncImage
 fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> Unit, onChangeFolder: () -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }
     val nq = normal(q.trim())
-    val list = remember(state.species, nq) {
-        if (nq.isEmpty()) state.species else state.species.filter { normal(it.folder).contains(nq) }
+    val list = remember(state.species, nq, state.speciesSort) {
+        sortSpecies(if (nq.isEmpty()) state.species else state.species.filter { normal(it.folder).contains(nq) }, state.speciesSort)
     }
-    val favPhotos = remember(state.species, state.favs) { state.photosFor(FAV_KEY) }
+    val favPhotos = remember(state.species, state.favs, state.photoSort) { state.photosFor(FAV_KEY) }
     val total = remember(state.species) { state.species.sumOf { it.photos.size } }
 
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -68,6 +72,8 @@ fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> 
                 )
             }
             if (q.isNotEmpty()) Icon(Icons.Filled.Close, "Borrar", tint = C.Sub, modifier = Modifier.clickable { q = "" })
+            Spacer(Modifier.width(6.dp))
+            SortButton(SpeciesSort.entries, state.speciesSort, { it.label }, "Ordenar especies") { state.changeSpeciesSort(it) }
         }
         Spacer(Modifier.height(10.dp))
         LazyVerticalGrid(
@@ -131,6 +137,29 @@ fun SpeciesCard(name: String, sci: String, count: Int, cover: Photo, fav: Boolea
             Text(name, color = C.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sci.isNotEmpty()) Text(sci, color = C.Sub, fontSize = 11.sp, fontStyle = FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("$count fotos", color = C.Acc, fontSize = 12.sp)
+        }
+    }
+}
+
+
+/** Botón de ordenar con su menú; el orden elegido se marca con una señal. */
+@Composable
+fun <T> SortButton(options: List<T>, current: T, label: (T) -> String, title: String, onPick: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Icon(
+            Icons.AutoMirrored.Filled.Sort, title, tint = C.Acc,
+            modifier = Modifier.clip(RoundedCornerShape(99.dp)).clickable { open = true }.padding(4.dp).size(24.dp),
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = C.Card) {
+            Text(title, color = C.Light, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            options.forEach { o ->
+                DropdownMenuItem(
+                    text = { Text(label(o), color = if (o == current) C.Acc else C.Text, fontWeight = if (o == current) FontWeight.Bold else FontWeight.Normal) },
+                    leadingIcon = { if (o == current) Icon(Icons.Filled.Check, null, tint = C.Acc) else Spacer(Modifier.size(24.dp)) },
+                    onClick = { open = false; onPick(o) },
+                )
+            }
         }
     }
 }
