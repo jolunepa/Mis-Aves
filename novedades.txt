@@ -1,1 +1,2 @@
 - Miniaturas mucho más nítidas: se crean desde la foto original al tamaño exacto de la pantalla.
+- Colores fieles a tu edición: la app usa la gama de color amplia de la pantalla y respeta el perfil de color de cada foto.
