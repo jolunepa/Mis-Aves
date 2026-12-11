@@ -31,7 +31,12 @@ jobs:
       - name: Preparar llave de firma
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: echo "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/llave.jks"
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "Longitud del secreto: ${#KEYSTORE_BASE64}" | tee diag.log
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/llave.jks" 2>>diag.log || echo "base64 fallo" | tee -a diag.log
+          ls -la "$RUNNER_TEMP/llave.jks" | tee -a diag.log
+          keytool -list -keystore "$RUNNER_TEMP/llave.jks" -storepass "$KEYSTORE_PASSWORD" 2>&1 | head -5 | sed 's/^/keytool: /' | tee -a diag.log || true
 
       - name: Compilar APK
         env:
@@ -69,6 +74,7 @@ jobs:
         run: |
           mkdir -p /tmp/logs
           cp build.log /tmp/logs/ 2>/dev/null || echo "sin log" > /tmp/logs/build.log
+          cp diag.log /tmp/logs/ 2>/dev/null || true
           echo "${{ job.status }} run $GITHUB_RUN_NUMBER" > /tmp/logs/estado.txt
           git config user.name "github-actions"
           git config user.email "actions@github.com"
