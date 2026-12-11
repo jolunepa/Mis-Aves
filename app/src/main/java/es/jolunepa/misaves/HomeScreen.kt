@@ -26,6 +26,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
@@ -134,11 +140,39 @@ fun SpeciesCard(name: String, sci: String, count: Int, cover: Photo, fav: Boolea
             )
         }
         Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-            // Nombre completo: hasta 3 líneas, siempre ocupa 2 para que las tarjetas de una fila queden alineadas
-            Text(name, color = C.Text, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, minLines = 2, maxLines = 3)
-            if (sci.isNotEmpty()) Text(sci, color = C.Sub, fontSize = 9.sp, lineHeight = 11.sp, fontStyle = FontStyle.Italic, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
-            Text("$count fotos", color = C.Acc, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            // Nombre en una sola línea con letra estrecha; si aun así no cabe, se encoge lo justo
+            FitText(name, Narrow, FontWeight.Bold, FontStyle.Normal, C.Text, maxSp = 12f)
+            if (sci.isNotEmpty()) FitText(sci, NarrowItalic, FontWeight.Normal, FontStyle.Italic, C.Sub, maxSp = 9.5f, modifier = Modifier.padding(top = 1.dp))
+            Text("$count fotos", color = C.Acc, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
         }
+    }
+}
+
+
+@OptIn(ExperimentalTextApi::class)
+val Narrow = FontFamily(
+    Font(R.font.roboto_var, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700), FontVariation.width(75f))),
+    Font(R.font.roboto_var, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400), FontVariation.width(75f))),
+)
+
+@OptIn(ExperimentalTextApi::class)
+val NarrowItalic = FontFamily(
+    Font(R.font.roboto_italic_var, FontWeight.Normal, FontStyle.Italic, variationSettings = FontVariation.Settings(FontVariation.weight(400), FontVariation.width(75f))),
+)
+
+/** Texto de una línea que reduce su tamaño hasta caber entero (sin puntos suspensivos). */
+@Composable
+fun FitText(text: String, family: FontFamily, weight: FontWeight, style: FontStyle, color: androidx.compose.ui.graphics.Color, maxSp: Float, minSp: Float = 6f, modifier: Modifier = Modifier) {
+    var size by remember(text) { mutableFloatStateOf(maxSp) }
+    var ready by remember(text) { mutableStateOf(false) }
+    val boxH = with(LocalDensity.current) { (maxSp * 1.3f).sp.toDp() }
+    Box(modifier.fillMaxWidth().height(boxH), contentAlignment = Alignment.CenterStart) {
+        Text(
+            text, color = color, fontSize = size.sp, fontFamily = family, fontWeight = weight, fontStyle = style,
+            maxLines = 1, softWrap = false,
+            modifier = Modifier.drawWithContent { if (ready) drawContent() },
+            onTextLayout = { r -> if (r.didOverflowWidth && size > minSp) size -= 0.5f else ready = true },
+        )
     }
 }
 

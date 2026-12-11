@@ -1,1 +1,1 @@
-- Los nombres de las especies se ven completos, con letra algo más pequeña (nombre común y científico).
+- El nombre común de cada especie se ve entero en una sola línea, con letra estrecha.
