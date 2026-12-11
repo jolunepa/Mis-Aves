@@ -121,6 +121,12 @@ class MainActivity : ComponentActivity() {
         setContent { MisAvesTheme { Root(this) } }
     }
 
+    /** Cierra la app del todo: la quita de recientes y termina el proceso, como Pajareo Huelva. */
+    fun exitCompletely() {
+        finishAndRemoveTask()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 400)
+    }
+
     override fun onResume() {
         super.onResume()
         resumeTick++
@@ -141,6 +147,7 @@ fun Root(act: MainActivity) {
     val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
     var release by remember { mutableStateOf<Updater.Release?>(null) }
     var checked by remember { mutableStateOf(false) }
+    var askExit by remember { mutableStateOf(false) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         granted = hasReadPermission(ctx)
@@ -195,10 +202,24 @@ fun Root(act: MainActivity) {
                     )
                 }
                 BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
+                BackHandler(enabled = stack.size == 1) { askExit = true }
             }
         }
         release?.let { rel -> UpdateDialog(rel) { release = null } }
+        if (askExit) ExitDialog(onDismiss = { askExit = false }) { act.exitCompletely() }
     }
+}
+
+@Composable
+fun ExitDialog(onDismiss: () -> Unit, onExit: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = C.Card, titleContentColor = C.Light, textContentColor = C.Text,
+        title = { Text("¿Salir de la aplicación?") },
+        text = { Text("Se cerrará Mis Aves por completo.") },
+        confirmButton = { BigButton("Salir", onExit) },
+        dismissButton = { BigButton("Cancelar", onDismiss, bg = C.Card2, fg = C.Acc) },
+    )
 }
 
 @Composable

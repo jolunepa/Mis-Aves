@@ -1,3 +1,1 @@
-- Ordenar las especies del inicio: por nombre, por la última foto tomada, por la última añadida a la galería o por número de fotos.
-- Ordenar las fotos de cada carpeta: por fecha de captura, fecha añadida a la galería, nombre o tamaño.
-- El orden que elijas se queda guardado.
+- Al pulsar atrás en el inicio, la app pregunta si quieres salir y se cierra por completo (no se queda en segundo plano).
