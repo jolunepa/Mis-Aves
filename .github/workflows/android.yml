@@ -34,7 +34,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           echo "Longitud del secreto: ${#KEYSTORE_BASE64}" | tee diag.log
-          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/llave.jks" 2>>diag.log || echo "base64 fallo" | tee -a diag.log
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n\t' | grep -oE '[A-Za-z0-9+/]{1000,}={0,2}' | head -1 | base64 -d > "$RUNNER_TEMP/llave.jks" 2>>diag.log || echo "base64 fallo" | tee -a diag.log
           ls -la "$RUNNER_TEMP/llave.jks" | tee -a diag.log
           keytool -list -keystore "$RUNNER_TEMP/llave.jks" -storepass "$KEYSTORE_PASSWORD" 2>&1 | head -5 | sed 's/^/keytool: /' | tee -a diag.log || true
 
