@@ -134,9 +134,10 @@ fun SpeciesCard(name: String, sci: String, count: Int, cover: Photo, fav: Boolea
             )
         }
         Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-            Text(name, color = C.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sci.isNotEmpty()) Text(sci, color = C.Sub, fontSize = 11.sp, fontStyle = FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("$count fotos", color = C.Acc, fontSize = 12.sp)
+            // Nombre completo: hasta 3 líneas, siempre ocupa 2 para que las tarjetas de una fila queden alineadas
+            Text(name, color = C.Text, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, minLines = 2, maxLines = 3)
+            if (sci.isNotEmpty()) Text(sci, color = C.Sub, fontSize = 9.sp, lineHeight = 11.sp, fontStyle = FontStyle.Italic, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
+            Text("$count fotos", color = C.Acc, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }

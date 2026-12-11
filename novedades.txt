@@ -1,1 +1,1 @@
-- Al pulsar atrás en el inicio, la app pregunta si quieres salir y se cierra por completo (no se queda en segundo plano).
+- Los nombres de las especies se ven completos, con letra algo más pequeña (nombre común y científico).
