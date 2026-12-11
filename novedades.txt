@@ -1,0 +1,5 @@
+- Primera versión de Mis Aves.
+- Especies con buscador y la última foto como miniatura.
+- Cuadrícula que se ajusta pellizcando.
+- Foto a pantalla completa con zoom, datos EXIF y compartir.
+- Copiar, mover, cambiar nombre y borrar fotos.

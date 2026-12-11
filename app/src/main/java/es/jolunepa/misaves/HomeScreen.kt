@@ -1,0 +1,136 @@
+package es.jolunepa.misaves
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+
+@Composable
+fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> Unit, onChangeFolder: () -> Unit) {
+    var q by rememberSaveable { mutableStateOf("") }
+    val nq = normal(q.trim())
+    val list = remember(state.species, nq) {
+        if (nq.isEmpty()) state.species else state.species.filter { normal(it.folder).contains(nq) }
+    }
+    val favPhotos = remember(state.species, state.favs) { state.photosFor(FAV_KEY) }
+    val total = remember(state.species) { state.species.sumOf { it.photos.size } }
+
+    Column(Modifier.fillMaxSize().systemBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(38)
+            Spacer(Modifier.width(10.dp))
+            Text("Mis Aves", color = C.Light, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Column(horizontalAlignment = Alignment.End) {
+                Text("${state.species.size} especies", color = C.Sub, fontSize = 13.sp)
+                Text("$total fotos", color = C.Sub, fontSize = 12.sp)
+            }
+        }
+        Row(
+            Modifier.padding(horizontal = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Card)
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Search, null, tint = C.Sub)
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f)) {
+                if (q.isEmpty()) Text("Buscar especie…", color = C.Sub, fontSize = 16.sp)
+                BasicTextField(
+                    q, { q = it }, singleLine = true,
+                    textStyle = TextStyle(color = C.Text, fontSize = 16.sp),
+                    cursorBrush = SolidColor(C.Acc), modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (q.isNotEmpty()) Icon(Icons.Filled.Close, "Borrar", tint = C.Sub, modifier = Modifier.clickable { q = "" })
+        }
+        Spacer(Modifier.height(10.dp))
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (nq.isEmpty() && favPhotos.isNotEmpty()) {
+                item(key = FAV_KEY) { SpeciesCard("Favoritas", "", favPhotos.size, favPhotos.first(), fav = true) { onOpen(FAV_KEY) } }
+            }
+            items(list, key = { it.folder }) { sp ->
+                SpeciesCard(sp.common, sp.scientific, sp.photos.size, sp.cover) { onOpen(sp.folder) }
+            }
+            if (list.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text("No hay ninguna especie con \"$q\".", color = C.Sub, modifier = Modifier.padding(20.dp))
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(99.dp)).background(C.Card).clickable(onClick = onCheckUpdates)
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.SystemUpdate, null, tint = C.Acc, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp)); Text("Buscar actualización", color = C.Text, fontSize = 14.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.clip(RoundedCornerShape(99.dp)).clickable(onClick = onChangeFolder).padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.FolderOpen, null, tint = C.Sub, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp)); Text("Cambiar carpeta (${state.root?.substringAfterLast('/') ?: ""})", color = C.Sub, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("Mis Aves v${BuildConfig.VERSION_NAME} · creada por jolunepa", color = C.Sub, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SpeciesCard(name: String, sci: String, count: Int, cover: Photo, fav: Boolean = false, onClick: () -> Unit) {
+    Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (fav) C.Card2 else C.Card).clickable(onClick = onClick)) {
+        Box {
+            AsyncImage(
+                model = Thumb(cover.uri, 384), contentDescription = name, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f).background(C.Bar),
+            )
+            if (fav) Icon(
+                Icons.Filled.Star, null, tint = C.Acc,
+                modifier = Modifier.padding(6.dp).size(26.dp).clip(RoundedCornerShape(99.dp)).background(C.Bg).padding(3.dp),
+            )
+        }
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            Text(name, color = C.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sci.isNotEmpty()) Text(sci, color = C.Sub, fontSize = 11.sp, fontStyle = FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("$count fotos", color = C.Acc, fontSize = 12.sp)
+        }
+    }
+}
