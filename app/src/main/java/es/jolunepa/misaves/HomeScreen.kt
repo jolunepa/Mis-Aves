@@ -56,7 +56,7 @@ fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> 
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             AppIcon(38)
             Spacer(Modifier.width(10.dp))
-            Text("Mis Aves", color = C.Light, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Fototeca", color = C.Light, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
                 Text("${state.species.size} especies", color = C.Sub, fontSize = 13.sp)
                 Text("$total fotos", color = C.Sub, fontSize = 12.sp)
@@ -121,7 +121,7 @@ fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> 
                     Spacer(Modifier.height(8.dp))
                     val ctx = androidx.compose.ui.platform.LocalContext.current
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Mis Aves v${BuildConfig.VERSION_NAME} · creada por ", color = C.Sub, fontSize = 12.sp)
+                        Text("Fototeca v${BuildConfig.VERSION_NAME} · creada por ", color = C.Sub, fontSize = 12.sp)
                         // Al pulsar el nombre se abre su Instagram (en la app de Instagram si está instalada)
                         Text(
                             "jolunepa", color = C.Acc, fontSize = 12.sp, fontWeight = FontWeight.Bold,

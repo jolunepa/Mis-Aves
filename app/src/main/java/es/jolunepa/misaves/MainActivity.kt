@@ -226,7 +226,7 @@ fun ExitDialog(onDismiss: () -> Unit, onExit: () -> Unit) {
         onDismissRequest = onDismiss,
         containerColor = C.Card, titleContentColor = C.Light, textContentColor = C.Text,
         title = { Text("¿Salir de la aplicación?") },
-        text = { Text("Se cerrará Mis Aves por completo.") },
+        text = { Text("Se cerrará Fototeca por completo.") },
         confirmButton = { BigButton("Salir", onExit) },
         dismissButton = { BigButton("Cancelar", onDismiss, bg = C.Card2, fg = C.Acc) },
     )
@@ -242,7 +242,7 @@ fun PermissionScreen(onAsk: () -> Unit) {
     ) {
         AppIcon(96)
         Spacer(Modifier.height(18.dp))
-        Text("Mis Aves", color = C.Light, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("Fototeca", color = C.Light, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
         Text(
             "Para enseñarte tus aves, la app necesita permiso para ver las fotos del móvil. Elige \"Permitir todo\" para que aparezcan todas.",
@@ -268,7 +268,7 @@ fun SetupScreen(state: AppState, onPick: (String) -> Unit) {
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(48); Spacer(Modifier.width(12.dp))
-            Text("Mis Aves", color = C.Light, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Fototeca", color = C.Light, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(16.dp))
         Text(
@@ -369,7 +369,7 @@ fun UpdateDialog(rel: Updater.Release, onClose: () -> Unit) {
                 }
                 needPermission -> {
                     Text(
-                        "Para actualizar, Android necesita que permitas a Mis Aves instalar apps. Actívalo en la pantalla que se abre y vuelve aquí.",
+                        "Para actualizar, Android necesita que permitas a Fototeca instalar apps. Actívalo en la pantalla que se abre y vuelve aquí.",
                         color = C.Text, fontSize = 14.sp, textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(12.dp))

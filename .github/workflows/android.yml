@@ -1,4 +1,4 @@
-name: Compilar Mis Aves
+name: Compilar Fototeca
 
 on:
   push:
@@ -60,20 +60,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=$(cat version.txt | tr -d '[:space:]')
-          cp app/build/outputs/apk/release/app-release.apk "Mis-Aves-v$V.apk"
+          cp app/build/outputs/apk/release/app-release.apk "Fototeca-v$V.apk"
           if gh release view "v$V" >/dev/null 2>&1; then
             echo "La versión v$V ya existe; no se publica de nuevo."
           elif [ -f no-publicar ]; then
             echo "Compilación de prueba: no se publica."
           else
-            gh release create "v$V" "Mis-Aves-v$V.apk" --title "Mis Aves v$V" --notes-file novedades.txt --latest
+            gh release create "v$V" "Fototeca-v$V.apk" --title "Fototeca v$V" --notes-file novedades.txt --latest
           fi
 
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: Mis-Aves-apk
-          path: Mis-Aves-v*.apk
+          name: Fototeca-apk
+          path: Fototeca-v*.apk
 
       - name: Guardar registro de la compilación
         if: always()
