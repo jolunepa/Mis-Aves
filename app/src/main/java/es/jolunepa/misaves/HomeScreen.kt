@@ -247,10 +247,11 @@ fun ModeToggle(tlf: Boolean, onChange: (Boolean) -> Unit) {
                     .clickable { onChange(isTlf) }.padding(vertical = 9.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (isTlf) Icon(Icons.Outlined.PhoneAndroid, null, tint = fg, modifier = Modifier.size(20.dp))
-                else Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Folder, null, tint = fg, modifier = Modifier.size(22.dp))
-                    Icon(Icons.Filled.FlutterDash, null, tint = if (on) C.Acc else C.Bar, modifier = Modifier.size(12.dp).offset(y = 1.dp))
+                if (isTlf) Icon(Icons.Outlined.PhoneAndroid, null, tint = fg, modifier = Modifier.size(26.dp))
+                else Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                    // Carpeta grande (de alto como el móvil) con el pajarito dentro
+                    Icon(Icons.Filled.Folder, null, tint = fg, modifier = Modifier.size(30.dp))
+                    Icon(Icons.Filled.FlutterDash, null, tint = if (on) C.Acc else C.Bar, modifier = Modifier.size(17.dp).offset(y = 2.dp))
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(if (isTlf) "Teléfono" else "Mis Aves", color = fg, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)

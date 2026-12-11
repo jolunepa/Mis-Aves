@@ -1,2 +1,1 @@
-- Nuevo: botones Teléfono y Mis Aves. Con Teléfono ves todas las carpetas del móvil que tienen fotos (sin la carpeta MIS AVES); con Mis Aves, tus especies.
-- En todas las carpetas puedes ver, compartir, copiar, mover, renombrar y borrar fotos, siempre con confirmación.
+- Iconos de los botones Teléfono y Mis Aves más grandes y del mismo tamaño.
