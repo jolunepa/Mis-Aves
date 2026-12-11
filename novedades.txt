@@ -1,1 +1,2 @@
-- Iconos de los botones Teléfono y Mis Aves más grandes y del mismo tamaño.
+- Mantén pulsada una carpeta para borrarla con todas sus fotos (van a la papelera, con confirmación).
+- Icono de la carpeta Mis Aves más grande.

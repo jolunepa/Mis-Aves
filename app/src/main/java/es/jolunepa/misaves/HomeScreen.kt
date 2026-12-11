@@ -2,6 +2,8 @@ package es.jolunepa.misaves
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -46,7 +48,23 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 
 @Composable
-fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> Unit, onChangeFolder: () -> Unit) {
+fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> Unit, onChangeFolder: () -> Unit) {
+    var toDelete by remember { mutableStateOf<Species?>(null) }
+    val hctx = androidx.compose.ui.platform.LocalContext.current
+    val hscope = rememberCoroutineScope()
+    toDelete?.let { sp ->
+        val n = sp.photos.size
+        ConfirmDialog(
+            title = "Borrar carpeta",
+            text = "Se enviarán a la papelera las $n fotos de \"${sp.common}\" y la carpeta desaparecerá de la galería.\n\nPodrás recuperarlas desde la papelera del móvil durante 30 días.",
+            ok = "Borrar", onDismiss = { toDelete = null },
+        ) {
+            toDelete = null
+            hscope.launch {
+                if (Actions.trashAll(act, sp.photos)) { toast(hctx, "Carpeta \"${sp.common}\" enviada a la papelera"); state.reload() }
+            }
+        }
+    }
     var q by rememberSaveable { mutableStateOf("") }
     val nq = normal(q.trim())
     val tlf = state.mode == "tlf"
@@ -100,7 +118,7 @@ fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> 
                 item(key = FAV_KEY) { SpeciesCard("Favoritas", "", favPhotos.size, favPhotos.first(), fav = true) { onOpen(FAV_KEY) } }
             }
             items(list, key = { it.folder }) { sp ->
-                SpeciesCard(sp.common, sp.scientific, sp.photos.size, state.coverOf(sp)) { onOpen(sp.folder) }
+                SpeciesCard(sp.common, sp.scientific, sp.photos.size, state.coverOf(sp), onLongClick = { toDelete = sp }) { onOpen(sp.folder) }
             }
             if (list.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -148,9 +166,10 @@ fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> 
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun SpeciesCard(name: String, sci: String, count: Int, cover: Photo, fav: Boolean = false, onClick: () -> Unit) {
-    Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (fav) C.Card2 else C.Card).clickable(onClick = onClick)) {
+fun SpeciesCard(name: String, sci: String, count: Int, cover: Photo, fav: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (fav) C.Card2 else C.Card).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         Box {
             AsyncImage(
                 model = Thumb(cover.uri, (androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics.widthPixels / 3).coerceAtLeast(256)), contentDescription = name, contentScale = ContentScale.Crop,
@@ -248,10 +267,10 @@ fun ModeToggle(tlf: Boolean, onChange: (Boolean) -> Unit) {
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (isTlf) Icon(Icons.Outlined.PhoneAndroid, null, tint = fg, modifier = Modifier.size(26.dp))
-                else Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-                    // Carpeta grande (de alto como el móvil) con el pajarito dentro
-                    Icon(Icons.Filled.Folder, null, tint = fg, modifier = Modifier.size(30.dp))
-                    Icon(Icons.Filled.FlutterDash, null, tint = if (on) C.Acc else C.Bar, modifier = Modifier.size(17.dp).offset(y = 2.dp))
+                else Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                    // Carpeta grande con el pajarito dentro
+                    Icon(Icons.Filled.Folder, null, tint = fg, modifier = Modifier.size(38.dp))
+                    Icon(Icons.Filled.FlutterDash, null, tint = if (on) C.Acc else C.Bar, modifier = Modifier.size(22.dp).offset(y = 2.5.dp))
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(if (isTlf) "Teléfono" else "Mis Aves", color = fg, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)

@@ -204,7 +204,7 @@ fun Root(act: MainActivity) {
             else -> {
                 when (val s = stack.last()) {
                     is Screen.Home -> HomeScreen(
-                        state = state,
+                        act = act, state = state,
                         onOpen = { stack.add(Screen.Folder(it)) },
                         onCheckUpdates = checkUpdates,
                         onChangeFolder = { Prefs.setRoot(ctx, null); state.root = null; state.species = emptyList(); state.changeMode("aves") },

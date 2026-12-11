@@ -89,6 +89,16 @@ object Actions {
     }
 
     /** Manda las fotos a la papelera del móvil (se pueden recuperar durante 30 días). */
+    /** Manda a la papelera todas las fotos de una carpeta (por tandas, para no saturar al sistema). */
+    suspend fun trashAll(act: MainActivity, photos: List<Photo>): Boolean {
+        if (photos.isEmpty()) return false
+        for (part in photos.chunked(400)) {
+            val pi = MediaStore.createTrashRequest(act.contentResolver, part.map { it.uri }, true)
+            if (!act.askSystem(pi)) return false
+        }
+        return true
+    }
+
     suspend fun trash(act: MainActivity, photos: List<Photo>): Boolean {
         if (photos.isEmpty()) return false
         val pi = MediaStore.createTrashRequest(act.contentResolver, photos.map { it.uri }, true)
