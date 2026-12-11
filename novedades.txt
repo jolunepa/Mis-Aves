@@ -1,1 +1,1 @@
-- El nombre común de cada especie se ve entero en una sola línea, con letra estrecha.
+- Arreglado: los nombres de las especies ya no se cortan por arriba ni por abajo.

@@ -165,11 +165,13 @@ val NarrowItalic = FontFamily(
 fun FitText(text: String, family: FontFamily, weight: FontWeight, style: FontStyle, color: androidx.compose.ui.graphics.Color, maxSp: Float, minSp: Float = 6f, modifier: Modifier = Modifier) {
     var size by remember(text) { mutableFloatStateOf(maxSp) }
     var ready by remember(text) { mutableStateOf(false) }
-    val boxH = with(LocalDensity.current) { (maxSp * 1.3f).sp.toDp() }
-    Box(modifier.fillMaxWidth().height(boxH), contentAlignment = Alignment.CenterStart) {
+    val boxH = with(LocalDensity.current) { (maxSp * 1.45f).sp.toDp() }
+    Box(modifier.fillMaxWidth().heightIn(min = boxH), contentAlignment = Alignment.CenterStart) {
         Text(
             text, color = color, fontSize = size.sp, fontFamily = family, fontWeight = weight, fontStyle = style,
             maxLines = 1, softWrap = false,
+            // Altura de línea propia del tamaño (la de por defecto es de 24 sp y cortaba la letra)
+            lineHeight = (size * 1.3f).sp, letterSpacing = 0.sp,
             modifier = Modifier.drawWithContent { if (ready) drawContent() },
             onTextLayout = { r -> if (r.didOverflowWidth && size > minSp) size -= 0.5f else ready = true },
         )
