@@ -201,13 +201,13 @@ fun RenameDialog(p: Photo, onDismiss: () -> Unit, onOk: (String) -> Unit) {
 @Composable
 fun DestinationDialog(state: AppState, mode: DestMode, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val ctx = LocalContext.current
-    val root = state.root ?: return
+    val root = state.root
     var others by remember { mutableStateOf<List<String>>(emptyList()) }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(if (root == null) 1 else 0) }
     var newName by remember { mutableStateOf("") }
     var q by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
-        others = withContext(Dispatchers.IO) { Repo.folders(ctx) }.filter { !it.startsWith("$root/", true) && !it.equals(root, true) }
+        others = withContext(Dispatchers.IO) { Repo.folders(ctx) }.filter { root == null || !it.startsWith("$root/", true) && !it.equals(root, true) }
     }
     val verb = if (mode == DestMode.COPY) "Copiar" else "Mover"
     AlertDialog(
@@ -218,6 +218,7 @@ fun DestinationDialog(state: AppState, mode: DestMode, onDismiss: () -> Unit, on
             Column(Modifier.heightIn(max = 460.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Especies", "Otras carpetas", "Nueva").forEachIndexed { i, t ->
+                        if (i == 0 && root == null) return@forEachIndexed
                         Box(
                             Modifier.clip(RoundedCornerShape(99.dp)).background(if (tab == i) C.Acc else C.Bg).clickable { tab = i }
                                 .padding(horizontal = 12.dp, vertical = 7.dp)
@@ -238,14 +239,16 @@ fun DestinationDialog(state: AppState, mode: DestMode, onDismiss: () -> Unit, on
                     }
                     1 -> LazyColumn {
                         if (others.isEmpty()) item { Text("No hay otras carpetas con fotos.", color = C.Sub) }
-                        items(others) { f -> DestRow(f.substringAfterLast('/'), f) { onPick(f) } }
+                        items(others) { f -> DestRow(friendlyFolder(f), f) { onPick(f) } }
                     }
                     else -> Column {
-                        Text("Nueva especie dentro de Mis Aves:", color = C.Sub, fontSize = 13.sp)
-                        Spacer(Modifier.height(6.dp))
-                        FieldBox(newName, { newName = it }, "Nombre común (Nombre científico)")
+                        if (root != null) {
+                            Text("Nueva especie dentro de Mis Aves:", color = C.Sub, fontSize = 13.sp)
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        FieldBox(newName, { newName = it }, if (root != null) "Nombre común (Nombre científico)" else "Nombre de la carpeta")
                         Spacer(Modifier.height(10.dp))
-                        BigButton("$verb aquí", { if (newName.isNotBlank()) onPick("$root/${newName.trim()}") })
+                        if (root != null) BigButton("$verb aquí", { if (newName.isNotBlank()) onPick("$root/${newName.trim()}") })
                         Spacer(Modifier.height(14.dp))
                         Text("O una carpeta nueva en Pictures:", color = C.Sub, fontSize = 13.sp)
                         Spacer(Modifier.height(6.dp))

@@ -60,12 +60,12 @@ fun Modifier.pinchColumns(onBigger: () -> Unit, onSmaller: () -> Unit): Modifier
 fun FolderScreen(act: MainActivity, state: AppState, key: String, onBack: () -> Unit, onOpenPhoto: (Int) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val photos = remember(state.species, state.favs, key, state.photoSort) { state.photosFor(key) }
+    val photos = remember(state.species, state.phoneFolders, state.favs, key, state.photoSort) { state.photosFor(key) }
     var selected by remember(key) { mutableStateOf<Set<Long>>(emptySet()) }
     val selecting = selected.isNotEmpty()
     var dest by remember { mutableStateOf<DestMode?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
-    val title = if (key == FAV_KEY) "Favoritas" else key.substringBefore(" (")
+    val title = state.titleOf(key)
     val sel = photos.filter { it.id in selected }
 
     androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }

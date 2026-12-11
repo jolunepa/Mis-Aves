@@ -12,6 +12,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FlutterDash
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -46,11 +49,13 @@ import coil.compose.AsyncImage
 fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> Unit, onChangeFolder: () -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }
     val nq = normal(q.trim())
-    val list = remember(state.species, nq, state.speciesSort) {
-        sortSpecies(if (nq.isEmpty()) state.species else state.species.filter { normal(it.folder).contains(nq) }, state.speciesSort)
+    val tlf = state.mode == "tlf"
+    val shown = state.shown
+    val list = remember(shown, nq, state.speciesSort) {
+        sortSpecies(if (nq.isEmpty()) shown else shown.filter { normal(it.folder).contains(nq) || normal(it.common).contains(nq) }, state.speciesSort)
     }
-    val favPhotos = remember(state.species, state.favs, state.photoSort) { state.photosFor(FAV_KEY) }
-    val total = remember(state.species) { state.species.sumOf { it.photos.size } }
+    val favPhotos = remember(state.species, state.phoneFolders, state.favs, state.photoSort) { state.photosFor(FAV_KEY) }
+    val total = remember(shown) { shown.sumOf { it.photos.size } }
 
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -58,10 +63,12 @@ fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> 
             Spacer(Modifier.width(10.dp))
             Text("Fototeca", color = C.Light, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
-                Text("${state.species.size} especies", color = C.Sub, fontSize = 13.sp)
+                Text(if (tlf) "${shown.size} carpetas" else "${shown.size} especies", color = C.Sub, fontSize = 13.sp)
                 Text("$total fotos", color = C.Sub, fontSize = 12.sp)
             }
         }
+        ModeToggle(tlf) { state.changeMode(if (it) "tlf" else "aves") }
+        Spacer(Modifier.height(10.dp))
         Row(
             Modifier.padding(horizontal = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Card)
                 .padding(horizontal = 12.dp, vertical = 11.dp),
@@ -70,7 +77,7 @@ fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> 
             Icon(Icons.Filled.Search, null, tint = C.Sub)
             Spacer(Modifier.width(8.dp))
             Box(Modifier.weight(1f)) {
-                if (q.isEmpty()) Text("Buscar especie…", color = C.Sub, fontSize = 16.sp)
+                if (q.isEmpty()) Text(if (tlf) "Buscar carpeta…" else "Buscar especie…", color = C.Sub, fontSize = 16.sp)
                 BasicTextField(
                     q, { q = it }, singleLine = true,
                     textStyle = TextStyle(color = C.Text, fontSize = 16.sp),
@@ -79,7 +86,7 @@ fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> 
             }
             if (q.isNotEmpty()) Icon(Icons.Filled.Close, "Borrar", tint = C.Sub, modifier = Modifier.clickable { q = "" })
             Spacer(Modifier.width(6.dp))
-            SortButton(SpeciesSort.entries, state.speciesSort, { it.label }, "Ordenar especies") { state.changeSpeciesSort(it) }
+            SortButton(SpeciesSort.entries, state.speciesSort, { it.label }, if (tlf) "Ordenar carpetas" else "Ordenar especies") { state.changeSpeciesSort(it) }
         }
         Spacer(Modifier.height(10.dp))
         LazyVerticalGrid(
@@ -97,7 +104,13 @@ fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> 
             }
             if (list.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text("No hay ninguna especie con \"$q\".", color = C.Sub, modifier = Modifier.padding(20.dp))
+                    Text(
+                        when {
+                            q.isNotEmpty() -> if (tlf) "No hay ninguna carpeta con \"$q\"." else "No hay ninguna especie con \"$q\"."
+                            tlf -> "No hay otras carpetas con fotos en el teléfono."
+                            else -> "No hay especies."
+                        }, color = C.Sub, modifier = Modifier.padding(20.dp),
+                    )
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -217,4 +230,31 @@ fun openInstagram(ctx: android.content.Context) {
     val view = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
     try { ctx.startActivity(android.content.Intent(view).setPackage("com.instagram.android")) }
     catch (e: Exception) { runCatching { ctx.startActivity(view) } }
+}
+
+
+/** Botones Teléfono / Mis Aves para elegir qué carpetas ver. */
+@Composable
+fun ModeToggle(tlf: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 14.dp).fillMaxWidth().clip(RoundedCornerShape(99.dp)).background(C.Bar).padding(4.dp),
+    ) {
+        for (isTlf in listOf(true, false)) {
+            val on = isTlf == tlf
+            val fg = if (on) C.Bg else C.Sub
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(99.dp)).background(if (on) C.Acc else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable { onChange(isTlf) }.padding(vertical = 9.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isTlf) Icon(Icons.Outlined.PhoneAndroid, null, tint = fg, modifier = Modifier.size(20.dp))
+                else Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Folder, null, tint = fg, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Filled.FlutterDash, null, tint = if (on) C.Acc else C.Bar, modifier = Modifier.size(12.dp).offset(y = 1.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(if (isTlf) "Teléfono" else "Mis Aves", color = fg, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+            }
+        }
+    }
 }

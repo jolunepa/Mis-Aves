@@ -61,6 +61,13 @@ sealed class Screen {
 
 class AppState(private val ctx: Context) {
     var species by mutableStateOf<List<Species>>(emptyList())
+    var phoneFolders by mutableStateOf<List<Species>>(emptyList())
+    var mode by mutableStateOf(Prefs.mode(ctx))
+    fun changeMode(v: String) { mode = v; Prefs.setMode(ctx, v) }
+    /** Lo que se ve en el inicio según el botón elegido. */
+    val shown: List<Species> get() = if (mode == "tlf") phoneFolders else species
+    private val all: List<Species> get() = species + phoneFolders
+    fun titleOf(key: String): String = if (key == FAV_KEY) "Favoritas" else all.firstOrNull { it.folder == key }?.common ?: key.substringBefore(" (")
     var root by mutableStateOf(Prefs.root(ctx))
     var loading by mutableStateOf(true)
     var favs by mutableStateOf(Prefs.favs(ctx))
@@ -71,8 +78,8 @@ class AppState(private val ctx: Context) {
     fun changePhotoSort(v: PhotoSort) { photoSort = v; Prefs.setPhotoSort(ctx, v) }
 
     fun photosFor(key: String): List<Photo> = sortPhotos(
-        if (key == FAV_KEY) species.flatMap { it.photos }.filter { it.id.toString() in favs }
-        else species.firstOrNull { it.folder == key }?.photos ?: emptyList(),
+        if (key == FAV_KEY) all.flatMap { it.photos }.filter { it.id.toString() in favs }.distinctBy { it.id }
+        else all.firstOrNull { it.folder == key }?.photos ?: emptyList(),
         photoSort,
     )
 
@@ -83,7 +90,7 @@ class AppState(private val ctx: Context) {
         Prefs.setFavs(ctx, favs)
     }
     var covers by mutableStateOf(Prefs.covers(ctx))
-    fun speciesOf(p: Photo): Species? = species.firstOrNull { sp -> sp.photos.any { it.id == p.id } }
+    fun speciesOf(p: Photo): Species? = all.firstOrNull { sp -> sp.photos.any { it.id == p.id } }
     /** Portada de la especie: la elegida a mano o, si no hay, la última foto tomada. */
     fun coverOf(sp: Species): Photo = covers[sp.folder]?.let { n -> sp.photos.firstOrNull { it.name == n } } ?: sp.cover
     fun isCover(p: Photo): Boolean = speciesOf(p)?.let { covers[it.folder] == p.name } ?: false
@@ -100,6 +107,7 @@ class AppState(private val ctx: Context) {
         }
         root = r
         species = if (r != null) withContext(Dispatchers.IO) { Repo.load(ctx, r) } else emptyList()
+        phoneFolders = withContext(Dispatchers.IO) { Repo.loadPhone(ctx, r) }
         loading = false
     }
 }
@@ -190,7 +198,7 @@ fun Root(act: MainActivity) {
                 permLauncher.launch(perms)
             }
             state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = C.Acc) }
-            state.root == null || state.species.isEmpty() && stack.last() == Screen.Home -> SetupScreen(state) { r ->
+            state.mode == "aves" && (state.root == null || state.species.isEmpty()) && stack.last() == Screen.Home -> SetupScreen(state) { r ->
                 Prefs.setRoot(ctx, r); state.root = r; scope.launch { state.reload() }
             }
             else -> {
@@ -199,7 +207,7 @@ fun Root(act: MainActivity) {
                         state = state,
                         onOpen = { stack.add(Screen.Folder(it)) },
                         onCheckUpdates = checkUpdates,
-                        onChangeFolder = { Prefs.setRoot(ctx, null); state.root = null; state.species = emptyList() },
+                        onChangeFolder = { Prefs.setRoot(ctx, null); state.root = null; state.species = emptyList(); state.changeMode("aves") },
                     )
                     is Screen.Folder -> FolderScreen(
                         act = act, state = state, key = s.key,
@@ -276,6 +284,8 @@ fun SetupScreen(state: AppState, onPick: (String) -> Unit) {
             else "La carpeta elegida no tiene fotos. Elige la carpeta donde tienes tus especies.",
             color = C.Text, fontSize = 15.sp,
         )
+        Spacer(Modifier.height(12.dp))
+        BigButton("Ver las carpetas del teléfono", { state.changeMode("tlf") }, bg = C.Card2, fg = C.Acc)
         Spacer(Modifier.height(14.dp))
         val list = cands
         if (list == null) CircularProgressIndicator(color = C.Acc)

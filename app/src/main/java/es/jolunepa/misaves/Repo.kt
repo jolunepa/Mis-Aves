@@ -22,9 +22,10 @@ data class Photo(
     val mime: String,
 )
 
-data class Species(val folder: String, val photos: List<Photo>) {
-    val common: String get() = folder.substringBefore(" (").trim()
-    val scientific: String get() = if (folder.contains(" (")) folder.substringAfter(" (").removeSuffix(")").trim() else ""
+/** Una especie de MIS AVES o, con phone = true, una carpeta del teléfono (folder = ruta completa). */
+data class Species(val folder: String, val photos: List<Photo>, val phone: Boolean = false) {
+    val common: String get() = if (phone) friendlyFolder(folder) else folder.substringBefore(" (").trim()
+    val scientific: String get() = if (phone) folder else if (folder.contains(" (")) folder.substringAfter(" (").removeSuffix(")").trim() else ""
     val cover: Photo get() = photos.first()
     val lastAdded: Long by lazy { photos.maxOf { it.added } }
 }
@@ -78,6 +79,16 @@ fun sortPhotos(list: List<Photo>, how: PhotoSort): List<Photo> {
     }
 }
 
+/** Nombre bonito para una carpeta del teléfono. */
+fun friendlyFolder(path: String): String = when (val n = path.substringAfterLast('/')) {
+    "Camera" -> "Cámara"
+    "Screenshots" -> "Capturas"
+    "Download" -> "Descargas"
+    "Pictures" -> "Imágenes"
+    "Restored" -> "Restauradas"
+    else -> n
+}
+
 fun normal(s: String): String =
     Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase(Locale.ROOT)
 
@@ -95,6 +106,9 @@ object Prefs {
     fun covers(ctx: Context): Map<String, String> = (p(ctx).getStringSet("covers", emptySet()) ?: emptySet())
         .mapNotNull { it.split('\t').takeIf { l -> l.size == 2 }?.let { l -> l[0] to l[1] } }.toMap()
     fun setCovers(ctx: Context, v: Map<String, String>) = p(ctx).edit().putStringSet("covers", v.map { "${it.key}\t${it.value}" }.toSet()).apply()
+    /** "aves" = carpeta MIS AVES, "tlf" = resto de carpetas del teléfono. */
+    fun mode(ctx: Context): String = p(ctx).getString("mode", "aves") ?: "aves"
+    fun setMode(ctx: Context, v: String) = p(ctx).edit().putString("mode", v).apply()
     fun photoSort(ctx: Context): PhotoSort = runCatching { PhotoSort.valueOf(p(ctx).getString("psort", null)!!) }.getOrDefault(PhotoSort.TAKEN_NEW)
     fun setPhotoSort(ctx: Context, v: PhotoSort) = p(ctx).edit().putString("psort", v.name).apply()
 }
@@ -170,6 +184,17 @@ object Repo {
             while (c.moveToNext()) c.getString(0)?.trimEnd('/')?.let { if (it.isNotEmpty()) set += it }
         }
         return set.sorted()
+    }
+
+    /** Todas las carpetas del teléfono con fotos, menos la carpeta MIS AVES y lo que hay dentro. */
+    fun loadPhone(ctx: Context, root: String?): List<Species> {
+        val byFolder = HashMap<String, ArrayList<Photo>>()
+        for (p in query(ctx, null, null)) {
+            if (p.relPath.isEmpty()) continue
+            if (root != null && (p.relPath.equals(root, true) || p.relPath.startsWith("$root/", true))) continue
+            byFolder.getOrPut(p.relPath) { ArrayList() }.add(p)
+        }
+        return byFolder.map { (k, v) -> Species(k, v.sortedByDescending { it.taken }, phone = true) }
     }
 
     fun load(ctx: Context, root: String): List<Species> {
