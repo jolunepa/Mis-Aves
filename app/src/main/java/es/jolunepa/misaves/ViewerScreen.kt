@@ -10,6 +10,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.ScreenRotation
@@ -128,6 +129,7 @@ fun ViewerScreen(act: MainActivity, state: AppState, key: String, start: Int, on
                 BottomAction(if (fav) Icons.Filled.Star else Icons.Outlined.StarBorder, "Favorita") { state.toggleFav(current) }
                 BottomAction(Icons.Outlined.Info, "EXIF") { sheet = true }
                 BottomAction(Icons.Outlined.Share, "Compartir") { Actions.share(ctx, listOf(current)) }
+                BottomAction(Icons.Outlined.Delete, "Borrar", tint = C.Danger) { confirmDelete = true }
             }
         }
     }
@@ -169,12 +171,12 @@ fun ViewerScreen(act: MainActivity, state: AppState, key: String, start: Int, on
 }
 
 @Composable
-fun BottomAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+fun BottomAction(icon: ImageVector, label: String, tint: androidx.compose.ui.graphics.Color = C.Text, onClick: () -> Unit) {
     Column(
         Modifier.clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, label, tint = C.Text, modifier = Modifier.size(26.dp))
+        Icon(icon, label, tint = tint, modifier = Modifier.size(26.dp))
         Text(label, color = C.Sub, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }

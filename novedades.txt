@@ -1,2 +1,1 @@
-- Mantén pulsada una carpeta para borrarla con todas sus fotos (van a la papelera, con confirmación).
-- Icono de la carpeta Mis Aves más grande.
+- Botón Borrar junto a Favorita, EXIF y Compartir al ver una foto (va a la papelera, con confirmación).
