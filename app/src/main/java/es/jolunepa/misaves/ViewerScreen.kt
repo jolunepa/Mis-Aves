@@ -35,6 +35,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.ZoomSpec
+import androidx.compose.ui.layout.onSizeChanged
 import me.saket.telephoto.zoomable.coil.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
 import me.saket.telephoto.zoomable.rememberZoomableState
@@ -72,12 +73,23 @@ fun ViewerScreen(act: MainActivity, state: AppState, key: String, start: Int, on
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         HorizontalPager(state = pager, key = { photos[it].id }, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize()) { page ->
             val p = photos[page]
+            var view by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
             ZoomableAsyncImage(
                 model = p.uri,
                 contentDescription = p.name,
                 state = rememberZoomableImageState(rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = 10f))),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().onSizeChanged { view = it },
                 onClick = { showUi = !showUi },
+                // Doble toque: la foto llena toda la pantalla (sin bordes), en vertical u horizontal.
+                // Otro doble toque la devuelve a verse entera. Ampliar más se hace con los dedos.
+                onDoubleClick = { st, _ ->
+                    val b = st.transformedContentBounds
+                    if ((st.zoomFraction ?: 0f) > 0.001f || b.width <= 0f || b.height <= 0f || view.width == 0) st.resetZoom()
+                    else {
+                        val f = maxOf(view.width / b.width, view.height / b.height)
+                        if (f > 1.01f) st.zoomBy(f, centroid = androidx.compose.ui.geometry.Offset(view.width / 2f, view.height / 2f))
+                    }
+                },
                 onLongClick = { sheet = true },
             )
         }

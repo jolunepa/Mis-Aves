@@ -1,1 +1,1 @@
-- Arreglado: los nombres de las especies ya no se cortan por arriba ni por abajo.
+- Doble toque en una foto: la amplía para que llene toda la pantalla, en vertical u horizontal. Otro doble toque la deja como estaba.
