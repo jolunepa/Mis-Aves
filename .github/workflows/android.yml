@@ -38,14 +38,18 @@ jobs:
           echo "Longitud del secreto: ${#KEYSTORE_BASE64} / clave: ${#KEYSTORE_PASSWORD} / alias: ${#KEY_ALIAS} / clave2: ${#KEY_PASSWORD}" | tee diag.log
           printf '%s\n' "$KEYSTORE_BASE64" | tr -d '\r \t' | grep -E '^[A-Za-z0-9+/=]{1000,}$' | head -1 | base64 -d > "$RUNNER_TEMP/llave.jks" 2>>diag.log || echo "base64 fallo" | tee -a diag.log
           ls -la "$RUNNER_TEMP/llave.jks" | tee -a diag.log
+          sacar() { V=$(printf '%s\n' "$2" | tr -d '\r' | awk -v n="Name: $1" '$0==n{f=1;next} f&&/^Secret:/{sub(/^Secret: */,"");print;exit}'); [ -z "$V" ] && V="$2"; printf '%s' "$V"; }
+          KP=$(sacar KEYSTORE_PASSWORD "$KEYSTORE_PASSWORD"); KK=$(sacar KEY_PASSWORD "$KEY_PASSWORD")
+          echo "::add-mask::$KP"; echo "::add-mask::$KK"
+          echo "Longitudes limpias: ${#KP} / ${#KK}" | tee -a diag.log
+          { echo "KEYSTORE_PASSWORD=$KP"; echo "KEY_PASSWORD=$KK"; } >> "$GITHUB_ENV"
+          KEYSTORE_PASSWORD="$KP"
           keytool -list -keystore "$RUNNER_TEMP/llave.jks" -storepass "$KEYSTORE_PASSWORD" 2>&1 | head -5 | sed 's/^/keytool: /' | tee -a diag.log || true
 
       - name: Compilar APK
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/llave.jks
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -o pipefail
           gradle :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
