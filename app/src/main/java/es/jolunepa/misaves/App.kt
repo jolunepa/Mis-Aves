@@ -2,6 +2,8 @@ package es.jolunepa.misaves
 
 import android.app.Application
 import android.content.Context
+import android.graphics.ImageDecoder
+import kotlin.math.roundToInt
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.util.Size
@@ -15,12 +17,22 @@ import coil.key.Keyer
 import coil.memory.MemoryCache
 import coil.request.Options
 
-/** Miniatura rápida: usa la caché de miniaturas del propio Android. */
+/** Miniatura nítida de una foto, al tamaño en píxeles de su casilla. */
 data class Thumb(val uri: Uri, val px: Int)
 
 class ThumbFetcher(private val data: Thumb, private val ctx: Context) : Fetcher {
     override suspend fun fetch(): FetchResult {
-        val bmp = ctx.contentResolver.loadThumbnail(data.uri, Size(data.px, data.px), null)
+        // Se decodifica la foto original al tamaño exacto de la casilla (nítida),
+        // en vez de usar la miniatura comprimida que guarda Android.
+        val bmp = try {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, data.uri)) { dec, info, _ ->
+                val w = info.size.width; val h = info.size.height
+                val s = data.px.toFloat() / minOf(w, h)
+                if (s < 1f) dec.setTargetSize(maxOf(1, (w * s).roundToInt()), maxOf(1, (h * s).roundToInt()))
+            }
+        } catch (e: Exception) {
+            ctx.contentResolver.loadThumbnail(data.uri, Size(data.px, data.px), null)
+        }
         return DrawableResult(BitmapDrawable(ctx.resources, bmp), isSampled = true, dataSource = DataSource.DISK)
     }
 

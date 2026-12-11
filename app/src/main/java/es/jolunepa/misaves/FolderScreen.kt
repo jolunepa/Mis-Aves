@@ -99,7 +99,7 @@ fun FolderScreen(act: MainActivity, state: AppState, key: String, onBack: () -> 
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No hay fotos aquí.", color = C.Sub) }
         } else {
             val cols = state.cols
-            val px = if (cols <= 2) 768 else 384
+            val px = (androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics.widthPixels / cols).coerceAtLeast(128)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(cols),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),

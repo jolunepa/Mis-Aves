@@ -131,7 +131,7 @@ fun SpeciesCard(name: String, sci: String, count: Int, cover: Photo, fav: Boolea
     Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (fav) C.Card2 else C.Card).clickable(onClick = onClick)) {
         Box {
             AsyncImage(
-                model = Thumb(cover.uri, 384), contentDescription = name, contentScale = ContentScale.Crop,
+                model = Thumb(cover.uri, (androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics.widthPixels / 3).coerceAtLeast(256)), contentDescription = name, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f).background(C.Bar),
             )
             if (fav) Icon(

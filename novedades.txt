@@ -1,1 +1,1 @@
-- Doble toque en una foto: la amplía para que llene toda la pantalla, en vertical u horizontal. Otro doble toque la deja como estaba.
+- Miniaturas mucho más nítidas: se crean desde la foto original al tamaño exacto de la pantalla.
