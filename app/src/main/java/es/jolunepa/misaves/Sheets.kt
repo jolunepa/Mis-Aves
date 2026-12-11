@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileMove
@@ -124,6 +125,13 @@ fun PhotoSheet(
             SheetAction(Icons.Outlined.Share, "Compartir con otra app…") { onDismiss(); Actions.share(ctx, listOf(p)) }
             val fav = state.isFav(p)
             SheetAction(if (fav) Icons.Filled.Star else Icons.Outlined.StarBorder, if (fav) "Quitar de favoritas" else "Añadir a favoritas") { state.toggleFav(p) }
+            if (state.speciesOf(p) != null) {
+                val isCover = state.isCover(p)
+                SheetAction(Icons.Outlined.Wallpaper, if (isCover) "Quitar como portada de la especie" else "Usar como portada de la especie") {
+                    state.toggleCover(p); onDismiss()
+                    toast(ctx, if (isCover) "Portada quitada: se usará la última foto" else "Portada de la especie cambiada")
+                }
+            }
             SheetAction(Icons.Outlined.ContentCopy, "Copiar a…") { onDismiss(); onCopy() }
             SheetAction(Icons.Outlined.DriveFileMove, "Mover a…") { onDismiss(); onMove() }
             SheetAction(Icons.Outlined.DriveFileRenameOutline, "Cambiar nombre") { onDismiss(); onRename() }

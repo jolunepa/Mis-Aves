@@ -91,6 +91,10 @@ object Prefs {
     fun setFavs(ctx: Context, v: Set<String>) = p(ctx).edit().putStringSet("favs", v).apply()
     fun speciesSort(ctx: Context): SpeciesSort = runCatching { SpeciesSort.valueOf(p(ctx).getString("ssort", null)!!) }.getOrDefault(SpeciesSort.NAME_AZ)
     fun setSpeciesSort(ctx: Context, v: SpeciesSort) = p(ctx).edit().putString("ssort", v.name).apply()
+    /** Portadas elegidas a mano: "carpeta<TAB>nombre de la foto". */
+    fun covers(ctx: Context): Map<String, String> = (p(ctx).getStringSet("covers", emptySet()) ?: emptySet())
+        .mapNotNull { it.split('\t').takeIf { l -> l.size == 2 }?.let { l -> l[0] to l[1] } }.toMap()
+    fun setCovers(ctx: Context, v: Map<String, String>) = p(ctx).edit().putStringSet("covers", v.map { "${it.key}\t${it.value}" }.toSet()).apply()
     fun photoSort(ctx: Context): PhotoSort = runCatching { PhotoSort.valueOf(p(ctx).getString("psort", null)!!) }.getOrDefault(PhotoSort.TAKEN_NEW)
     fun setPhotoSort(ctx: Context, v: PhotoSort) = p(ctx).edit().putString("psort", v.name).apply()
 }

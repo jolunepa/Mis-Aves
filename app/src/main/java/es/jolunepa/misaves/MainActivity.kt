@@ -82,6 +82,16 @@ class AppState(private val ctx: Context) {
         favs = if (id in favs) favs - id else favs + id
         Prefs.setFavs(ctx, favs)
     }
+    var covers by mutableStateOf(Prefs.covers(ctx))
+    fun speciesOf(p: Photo): Species? = species.firstOrNull { sp -> sp.photos.any { it.id == p.id } }
+    /** Portada de la especie: la elegida a mano o, si no hay, la última foto tomada. */
+    fun coverOf(sp: Species): Photo = covers[sp.folder]?.let { n -> sp.photos.firstOrNull { it.name == n } } ?: sp.cover
+    fun isCover(p: Photo): Boolean = speciesOf(p)?.let { covers[it.folder] == p.name } ?: false
+    fun toggleCover(p: Photo) {
+        val sp = speciesOf(p) ?: return
+        covers = if (covers[sp.folder] == p.name) covers - sp.folder else covers + (sp.folder to p.name)
+        Prefs.setCovers(ctx, covers)
+    }
     fun setColumns(n: Int) { cols = n.coerceIn(1, 7); Prefs.setCols(ctx, cols) }
 
     suspend fun reload() {

@@ -93,7 +93,7 @@ fun HomeScreen(state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> 
                 item(key = FAV_KEY) { SpeciesCard("Favoritas", "", favPhotos.size, favPhotos.first(), fav = true) { onOpen(FAV_KEY) } }
             }
             items(list, key = { it.folder }) { sp ->
-                SpeciesCard(sp.common, sp.scientific, sp.photos.size, sp.cover) { onOpen(sp.folder) }
+                SpeciesCard(sp.common, sp.scientific, sp.photos.size, state.coverOf(sp)) { onOpen(sp.folder) }
             }
             if (list.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
