@@ -24,7 +24,7 @@ data class Photo(
 
 /** Una especie de MIS AVES o, con phone = true, una carpeta del teléfono (folder = ruta completa). */
 data class Species(val folder: String, val photos: List<Photo>, val phone: Boolean = false) {
-    val common: String get() = if (phone) friendlyFolder(folder) else folder.substringBefore(" (").trim()
+    val common: String get() = if (phone) friendlyFolder(folder) else if (folder.isEmpty()) "Fotos sueltas" else folder.substringBefore(" (").trim()
     val scientific: String get() = if (phone) folder else if (folder.contains(" (")) folder.substringAfter(" (").removeSuffix(")").trim() else ""
     val cover: Photo get() = photos.first()
     val lastAdded: Long by lazy { photos.maxOf { it.added } }
@@ -162,15 +162,22 @@ object Repo {
 
     /** Carpetas del móvil que tienen al menos 3 subcarpetas con fotos (posibles carpetas "MIS AVES"). */
     fun candidates(ctx: Context): List<Pair<String, Int>> {
+        val all = folders(ctx)
         val children = HashMap<String, HashSet<String>>()
-        folders(ctx).forEach { rel ->
+        val withPhotos = HashSet<String>()
+        all.forEach { rel ->
             val seg = rel.split('/').filter { it.isNotEmpty() }
-            for (d in 1 until seg.size) {
-                val prefix = seg.take(d).joinToString("/")
-                children.getOrPut(prefix) { HashSet() }.add(seg[d])
+            withPhotos.add(seg.joinToString("/"))
+            for (dd in 1 until seg.size) {
+                val prefix = seg.take(dd).joinToString("/")
+                children.getOrPut(prefix) { HashSet() }.add(seg[dd])
             }
         }
-        return children.filter { it.value.size >= 3 }.map { it.key to it.value.size }.sortedByDescending { it.second }
+        // Cualquier carpeta con subcarpetas, más las que se llamen Mi Galería / MIS AVES aunque solo tengan fotos sueltas
+        val keys = children.keys + withPhotos.filter { normal(it.substringAfterLast('/')) in setOf("mi galeria", "mis aves") }
+        fun rank(p: String) = when (normal(p.substringAfterLast('/'))) { "mi galeria" -> 0; "mis aves" -> 1; else -> 2 }
+        return keys.distinct().map { it to (children[it]?.size ?: 0) }
+            .sortedWith(compareBy<Pair<String, Int>>({ rank(it.first) }, { -it.second }))
     }
 
     /** Busca automáticamente la carpeta "Mi Galería" (o, si no hay, la antigua "MIS AVES"). */
@@ -214,6 +221,8 @@ object Repo {
         val photos = query(ctx, "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?", arrayOf("$root/%"))
         val byFolder = HashMap<String, ArrayList<Photo>>()
         for (p in photos) {
+            // Fotos sueltas directamente en la carpeta principal: grupo "" ("Fotos sueltas")
+            if (p.relPath.equals(root, ignoreCase = true)) { byFolder.getOrPut("") { ArrayList() }.add(p); continue }
             if (!p.relPath.startsWith("$root/", ignoreCase = true)) continue
             val sp = p.relPath.substring(root.length + 1).substringBefore('/')
             if (sp.isEmpty()) continue

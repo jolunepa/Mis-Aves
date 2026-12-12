@@ -105,7 +105,12 @@ class AppState(private val ctx: Context) {
 
     suspend fun reload() {
         val r0 = withContext(Dispatchers.IO) {
-            root ?: Repo.detectRoot(ctx)?.also { Prefs.setRoot(ctx, it) }
+            val saved = root
+            val found = Repo.detectRoot(ctx)
+            // Si existe una carpeta "Mi Galería", tiene preferencia sobre la antigua MIS AVES
+            if (saved == null || (normal(saved.substringAfterLast('/')) == "mis aves" && found != null && normal(found.substringAfterLast('/')) == "mi galeria"))
+                found?.also { Prefs.setRoot(ctx, it) } ?: saved
+            else saved
         }
         var rr = r0
         var sp = if (rr != null) withContext(Dispatchers.IO) { Repo.load(ctx, rr) } else emptyList()
@@ -315,7 +320,7 @@ fun SetupScreen(state: AppState, onPick: (String) -> Unit) {
                         .clickable { onPick(path) }.padding(14.dp)
                 ) {
                     Text(path.substringAfterLast('/'), color = C.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("$path · $n carpetas", color = C.Sub, fontSize = 13.sp)
+                    Text(if (n > 0) "$path · $n carpetas" else "$path · fotos sueltas", color = C.Sub, fontSize = 13.sp)
                 }
             }
         }

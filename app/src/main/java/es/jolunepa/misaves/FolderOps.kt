@@ -42,6 +42,7 @@ fun renamedPath(state: AppState, sp: Species, p: Photo, newName: String): String
 fun hscope_rename(act: MainActivity, state: AppState, sp: Species, newNameRaw: String) {
     val newName = newNameRaw.trim().replace("/", "-")
     if (newName.isEmpty() || newName == sp.folder.substringAfterLast('/')) return
+    if (!sp.phone && sp.folder.isEmpty()) { toast(act, "Las fotos sueltas no están en una subcarpeta: no se puede cambiar el nombre"); return }
     if (sp.phone && !sp.folder.contains('/')) { toast(act, "Esta carpeta principal del móvil no se puede renombrar"); return }
     MainScope().launch {
         val n = Actions.moveEach(act, sp.photos) { p -> renamedPath(state, sp, p, newName) }

@@ -1,3 +1,3 @@
-- La aplicación ahora se llama Mi Galería.
-- El botón Mis Aves pasa a llamarse Mi Galería y busca la carpeta "Mi Galería" (si no existe, sigue usando MIS AVES).
-- La carpeta Mi Galería nunca aparece en Teléfono.
+- Arreglado: la carpeta Mi Galería ya aparece al elegir carpeta (aunque tenga pocas subcarpetas o solo fotos sueltas) y sale la primera.
+- Si existe Mi Galería, la app la usa en lugar de MIS AVES.
+- Las fotos que estén sueltas dentro de Mi Galería salen en la tarjeta "Fotos sueltas".
