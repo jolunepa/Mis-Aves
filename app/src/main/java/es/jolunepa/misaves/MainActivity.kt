@@ -74,6 +74,10 @@ class AppState(private val ctx: Context) {
     var loading by mutableStateOf(true)
     /** true mientras el usuario está eligiendo carpeta (no se elige ninguna automáticamente) */
     var choosing by mutableStateOf(false)
+    /** Fotos que hay en el disco dentro de la carpeta cuando Android no las muestra */
+    var diskCount by mutableStateOf(0)
+    var noMedia by mutableStateOf(false)
+    private var rescanned = false
     var favs by mutableStateOf(Prefs.favs(ctx))
     var cols by mutableIntStateOf(Prefs.cols(ctx))
     var speciesSort by mutableStateOf(Prefs.speciesSort(ctx))
@@ -125,6 +129,21 @@ class AppState(private val ctx: Context) {
                 sp = withContext(Dispatchers.IO) { Repo.load(ctx, again) }
             }
         }
+        if (sp.isEmpty() && rr != null) {
+            val onDisk = withContext(Dispatchers.IO) { runCatching { Repo.filesOnDisk(rr) }.getOrDefault(emptyList()) }
+            diskCount = onDisk.size
+            noMedia = withContext(Dispatchers.IO) { runCatching { Repo.hasNoMedia(rr) }.getOrDefault(false) }
+            if (onDisk.isNotEmpty() && !rescanned) {
+                rescanned = true
+                // Pedir a Android que añada esas fotos a su índice y volver a cargar
+                val done = CompletableDeferred<Unit>(); var left = onDisk.size
+                android.media.MediaScannerConnection.scanFile(ctx, onDisk.map { it.absolutePath }.toTypedArray(), null) { _, _ ->
+                    if (--left <= 0) done.complete(Unit)
+                }
+                kotlinx.coroutines.withTimeoutOrNull(20000) { done.await() }
+                sp = withContext(Dispatchers.IO) { Repo.load(ctx, rr) }
+            }
+        } else diskCount = 0
         val r = rr
         root = r
         species = sp

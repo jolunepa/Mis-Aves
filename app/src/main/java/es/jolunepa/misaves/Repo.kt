@@ -183,6 +183,13 @@ object Repo {
     /** Busca automáticamente la carpeta "Mi Galería" (o, si no hay, la antigua "MIS AVES"). */
     fun detectRoot(ctx: Context): String? {
         val all = folders(ctx)
+        // Primero: la carpeta "Mi Galería" que tenga fotos (la que más)
+        val withPhotos = all.mapNotNull { rel ->
+            val seg = rel.split('/').filter { it.isNotEmpty() }
+            val i = seg.indexOfFirst { normal(it) == "mi galeria" }
+            if (i >= 0) seg.take(i + 1).joinToString("/") else null
+        }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+        if (withPhotos != null) return withPhotos
         for (want in listOf("mi galeria", "mis aves")) {
             if (want == "mi galeria") {
                 // también vale aunque esté vacía (sin fotos todavía)
@@ -258,18 +265,30 @@ object Repo {
     }
 
     fun load(ctx: Context, root: String): List<Species> {
-        val photos = query(ctx, "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?", arrayOf("$root/%"))
+        // Se compara la ruta sin tildes ni mayúsculas para no fallar por "Galería"/"Galeria"
+        val nr = normal(root.trimEnd('/'))
         val byFolder = HashMap<String, ArrayList<Photo>>()
-        for (p in photos) {
-            // Fotos sueltas directamente en la carpeta principal: grupo "" ("Fotos sueltas")
-            if (p.relPath.equals(root, ignoreCase = true)) { byFolder.getOrPut("") { ArrayList() }.add(p); continue }
-            if (!p.relPath.startsWith("$root/", ignoreCase = true)) continue
-            val sp = p.relPath.substring(root.length + 1).substringBefore('/')
-            if (sp.isEmpty()) continue
+        for (p in query(ctx, null, null)) {
+            val np = normal(p.relPath)
+            if (np == nr) { byFolder.getOrPut("") { ArrayList() }.add(p); continue }   // fotos sueltas
+            if (!np.startsWith("$nr/")) continue
+            val sp = p.relPath.split('/').filter { it.isNotEmpty() }.getOrNull(nr.split('/').size) ?: continue
             byFolder.getOrPut(sp) { ArrayList() }.add(p)
         }
         val col = Collator.getInstance(Locale("es", "ES")).apply { strength = Collator.PRIMARY }
         return byFolder.map { (k, v) -> Species(k, v.sortedByDescending { it.taken }) }
             .sortedWith { a, b -> col.compare(a.common, b.common) }
+    }
+
+    /** Imágenes que hay de verdad en la carpeta (aunque Android no las tenga en su índice). */
+    fun filesOnDisk(root: String): List<java.io.File> {
+        val exts = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp", "dng")
+        return java.io.File(ext, root).walkTopDown().maxDepth(4)
+            .filter { it.isFile && it.extension.lowercase() in exts && !it.name.startsWith(".") }.take(5000).toList()
+    }
+    fun hasNoMedia(root: String): Boolean {
+        var f: java.io.File? = java.io.File(ext, root)
+        while (f != null && f != ext) { if (java.io.File(f, ".nomedia").exists()) return true; f = f.parentFile }
+        return java.io.File(ext, root).walkTopDown().maxDepth(3).any { it.name == ".nomedia" }
     }
 }

@@ -1,3 +1,2 @@
-- "Cambiar carpeta" muestra ahora TODAS las carpetas del móvil (aunque estén vacías), con buscador. Mi Galería sale la primera.
-- Si no existe, botón para crear la carpeta Mi Galería en Imágenes.
-- Mi Galería funciona aunque todavía esté vacía.
+- Arreglado: Mi Galería salía vacía teniendo fotos. Ahora se encuentra aunque cambien tildes o mayúsculas, se elige la Mi Galería que tiene fotos y, si Android no tenía las fotos registradas, la app se lo pide.
+- Si la carpeta sigue sin mostrarse, la app explica el motivo (por ejemplo, un archivo .nomedia).

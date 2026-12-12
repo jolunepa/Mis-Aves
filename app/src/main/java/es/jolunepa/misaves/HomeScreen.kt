@@ -152,7 +152,9 @@ fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onN
                         when {
                             q.isNotEmpty() -> if (tlf) "No hay ninguna carpeta con \"$q\"." else "No hay ninguna especie con \"$q\"."
                             tlf -> "No hay otras carpetas con fotos en el teléfono."
-                            else -> "Esta carpeta está vacía. Pulsa el botón de carpeta nueva (junto a ordenar) para crear una y meter fotos."
+                            state.diskCount > 0 && state.noMedia -> "En ${state.root} hay ${state.diskCount} fotos, pero esa carpeta (o una de las de fuera) tiene un archivo .nomedia que las oculta a todas las galerías. Borra ese archivo .nomedia o mueve Mi Galería a Imágenes (Pictures)."
+                            state.diskCount > 0 -> "En ${state.root} hay ${state.diskCount} fotos, pero Android todavía no las tiene registradas. Cierra y vuelve a abrir la app en unos segundos."
+                            else -> "La carpeta ${state.root ?: ""} no tiene fotos. Pulsa el botón de carpeta nueva (junto a ordenar) para crear una y meter fotos."
                         }, color = C.Sub, modifier = Modifier.padding(20.dp),
                     )
                 }
