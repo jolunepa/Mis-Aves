@@ -147,8 +147,8 @@ class AppState(private val ctx: Context) {
             if (onDisk.isNotEmpty() && !noMedia && rescannedFor != rr) {
                 rescannedFor = rr
                 // Pedir a Android que añada esas fotos a su índice y volver a cargar
-                val done = CompletableDeferred<Unit>(); var left = onDisk.size
-                android.media.MediaScannerConnection.scanFile(ctx, onDisk.map { it.absolutePath }.toTypedArray(), null) { _, _ ->
+                val done = CompletableDeferred<Unit>(); var left = onDisk.size + onDisk.mapNotNull { it.parent }.distinct().size
+                android.media.MediaScannerConnection.scanFile(ctx, (onDisk.mapNotNull { it.parent }.distinct() + onDisk.map { it.absolutePath }).toTypedArray(), null) { _, _ ->
                     if (--left <= 0) done.complete(Unit)
                 }
                 kotlinx.coroutines.withTimeoutOrNull(20000) { done.await() }
