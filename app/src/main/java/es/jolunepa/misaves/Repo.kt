@@ -286,6 +286,14 @@ object Repo {
         return java.io.File(ext, root).walkTopDown().maxDepth(4)
             .filter { it.isFile && it.extension.lowercase() in exts && !it.name.startsWith(".") }.take(5000).toList()
     }
+    /** Archivos .nomedia que ocultan la carpeta (en ella, dentro o en las de fuera). */
+    fun noMediaFiles(root: String): List<java.io.File> {
+        val out = ArrayList<java.io.File>()
+        var f: java.io.File? = java.io.File(ext, root)
+        while (f != null && f != ext) { java.io.File(f, ".nomedia").takeIf { it.exists() }?.let { out += it }; f = f.parentFile }
+        java.io.File(ext, root).walkTopDown().maxDepth(3).filter { it.name == ".nomedia" }.forEach { if (it !in out) out += it }
+        return out
+    }
     fun hasNoMedia(root: String): Boolean {
         var f: java.io.File? = java.io.File(ext, root)
         while (f != null && f != ext) { if (java.io.File(f, ".nomedia").exists()) return true; f = f.parentFile }

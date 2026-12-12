@@ -77,7 +77,17 @@ class AppState(private val ctx: Context) {
     /** Fotos que hay en el disco dentro de la carpeta cuando Android no las muestra */
     var diskCount by mutableStateOf(0)
     var noMedia by mutableStateOf(false)
-    private var rescanned = false
+    private var rescannedFor: String? = null
+    /** Android no deja ver los archivos: hace falta "Acceso a todos los archivos" */
+    var needAllFiles by mutableStateOf(false)
+    fun allFilesOk(): Boolean = android.os.Environment.isExternalStorageManager()
+    /** Borra los .nomedia que ocultan la carpeta y vuelve a registrar las fotos */
+    suspend fun removeNoMedia() {
+        val r = root ?: return
+        withContext(Dispatchers.IO) { Repo.noMediaFiles(r).forEach { runCatching { it.delete() } } }
+        rescannedFor = null
+        reload()
+    }
     var favs by mutableStateOf(Prefs.favs(ctx))
     var cols by mutableIntStateOf(Prefs.cols(ctx))
     var speciesSort by mutableStateOf(Prefs.speciesSort(ctx))
@@ -132,9 +142,10 @@ class AppState(private val ctx: Context) {
         if (sp.isEmpty() && rr != null) {
             val onDisk = withContext(Dispatchers.IO) { runCatching { Repo.filesOnDisk(rr) }.getOrDefault(emptyList()) }
             diskCount = onDisk.size
-            noMedia = withContext(Dispatchers.IO) { runCatching { Repo.hasNoMedia(rr) }.getOrDefault(false) }
-            if (onDisk.isNotEmpty() && !rescanned) {
-                rescanned = true
+            noMedia = withContext(Dispatchers.IO) { runCatching { Repo.noMediaFiles(rr).isNotEmpty() }.getOrDefault(false) }
+            needAllFiles = onDisk.isEmpty() && !allFilesOk()
+            if (onDisk.isNotEmpty() && !noMedia && rescannedFor != rr) {
+                rescannedFor = rr
                 // Pedir a Android que añada esas fotos a su índice y volver a cargar
                 val done = CompletableDeferred<Unit>(); var left = onDisk.size
                 android.media.MediaScannerConnection.scanFile(ctx, onDisk.map { it.absolutePath }.toTypedArray(), null) { _, _ ->
@@ -143,7 +154,7 @@ class AppState(private val ctx: Context) {
                 kotlinx.coroutines.withTimeoutOrNull(20000) { done.await() }
                 sp = withContext(Dispatchers.IO) { Repo.load(ctx, rr) }
             }
-        } else diskCount = 0
+        } else { diskCount = 0; needAllFiles = false }
         val r = rr
         root = r
         species = sp

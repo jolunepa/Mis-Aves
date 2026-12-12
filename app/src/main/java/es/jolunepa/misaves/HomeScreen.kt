@@ -54,6 +54,7 @@ fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onN
     var menuFor by remember { mutableStateOf<Species?>(null) }
     var toRename by remember { mutableStateOf<Species?>(null) }
     var newFolder by remember { mutableStateOf(false) }
+    var askNoMedia by remember { mutableStateOf(false) }
     menuFor?.let { sp -> FolderMenuDialog(sp, onDismiss = { menuFor = null }, onRename = { menuFor = null; toRename = sp }, onDelete = { menuFor = null; toDelete = sp }) }
     toRename?.let { sp ->
         FolderRenameDialog(sp, onDismiss = { toRename = null }) { newName ->
@@ -68,6 +69,11 @@ fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onN
     }
     val hctx = androidx.compose.ui.platform.LocalContext.current
     val hscope = rememberCoroutineScope()
+    if (askNoMedia) ConfirmDialog(
+        title = "Quitar .nomedia",
+        text = "Se borrará el archivo oculto .nomedia que esconde las fotos de ${state.root}. Las fotos no se tocan. Después Android las registrará (puede tardar un poco).",
+        ok = "Quitar", onDismiss = { askNoMedia = false },
+    ) { askNoMedia = false; hscope.launch { toast(hctx, "Registrando fotos…"); state.removeNoMedia() } }
     toDelete?.let { sp ->
         val n = sp.photos.size
         ConfirmDialog(
@@ -146,7 +152,28 @@ fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onN
             items(list, key = { it.folder }) { sp ->
                 SpeciesCard(sp.common, sp.scientific, sp.photos.size, state.coverOf(sp), onLongClick = { menuFor = sp }) { onOpen(sp.folder) }
             }
-            if (list.isEmpty()) {
+            if (list.isEmpty() && !tlf && q.isEmpty() && (state.needAllFiles || (state.diskCount > 0 && state.noMedia))) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(14.dp)).background(C.Card).padding(16.dp)) {
+                        if (state.needAllFiles) {
+                            Text("Android no deja que la app vea las fotos de ${state.root}", color = C.Light, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text("Esa carpeta está fuera de Imágenes y sus fotos no están registradas. Para poder mostrarlas, la app necesita el permiso \"Acceso a todos los archivos\". Actívalo en la pantalla que se abre y vuelve aquí.", color = C.Text, fontSize = 14.sp)
+                            Spacer(Modifier.height(12.dp))
+                            BigButton("Dar acceso a las carpetas", {
+                                val i = android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, android.net.Uri.parse("package:${hctx.packageName}"))
+                                runCatching { hctx.startActivity(i) }.onFailure { hctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                            })
+                        } else {
+                            Text("Hay ${state.diskCount} fotos ocultas", color = C.Light, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text("En ${state.root} (o en una carpeta de fuera) hay un archivo .nomedia que oculta las fotos a todas las galerías. Si lo quitas, Mi Galería y la galería del móvil podrán mostrarlas. Tus fotos no se tocan.", color = C.Text, fontSize = 14.sp)
+                            Spacer(Modifier.height(12.dp))
+                            BigButton("Quitar .nomedia y mostrar las fotos", { askNoMedia = true })
+                        }
+                    }
+                }
+            } else if (list.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
                         when {

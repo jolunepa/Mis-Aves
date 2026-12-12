@@ -1,2 +1,2 @@
-- Arreglado: Mi Galería salía vacía teniendo fotos. Ahora se encuentra aunque cambien tildes o mayúsculas, se elige la Mi Galería que tiene fotos y, si Android no tenía las fotos registradas, la app se lo pide.
-- Si la carpeta sigue sin mostrarse, la app explica el motivo (por ejemplo, un archivo .nomedia).
+- Mi Galería puede estar en cualquier carpeta del móvil: si Android no deja ver sus fotos, la app te pide el permiso "Acceso a todos los archivos" y las registra.
+- Si un archivo .nomedia oculta las fotos, la app te ofrece quitarlo (con confirmación).
