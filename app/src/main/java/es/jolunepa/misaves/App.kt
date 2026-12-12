@@ -24,7 +24,8 @@ class ThumbFetcher(private val data: Thumb, private val ctx: Context) : Fetcher 
     override suspend fun fetch(): FetchResult {
         // Se decodifica la foto original al tamaño exacto de la casilla (nítida),
         // en vez de usar la miniatura comprimida que guarda Android.
-        val bmp = try {
+        val bmp = if (data.uri.toString().contains("/video/")) ctx.contentResolver.loadThumbnail(data.uri, Size(data.px, data.px), null)
+        else try {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, data.uri)) { dec, info, _ ->
                 val w = info.size.width; val h = info.size.height
                 val s = data.px.toFloat() / minOf(w, h)

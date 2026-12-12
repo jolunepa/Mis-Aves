@@ -52,7 +52,15 @@ enum class DestMode { COPY, MOVE }
 /** Datos EXIF legibles de una foto. */
 fun readExif(ctx: Context, p: Photo): List<Pair<String, String>> {
     val out = ArrayList<Pair<String, String>>()
-    runCatching {
+    if (p.isVideo) runCatching {
+        val r = android.media.MediaMetadataRetriever(); r.setDataSource(ctx, p.uri)
+        val d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: p.duration
+        out += "Duración" to durText(d)
+        r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)?.toFloatOrNull()?.let { out += "Fotogramas" to "${it.roundToInt()} fps" }
+        r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()?.let { out += "Calidad" to "${it / 1_000_000} Mbps" }
+        r.release()
+    }
+    if (!p.isVideo) runCatching {
         ctx.contentResolver.openInputStream(p.uri)?.use { ins ->
             val e = ExifInterface(ins)
             val make = e.getAttribute(ExifInterface.TAG_MAKE)?.trim().orEmpty()

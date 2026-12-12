@@ -32,6 +32,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -222,6 +223,15 @@ fun Root(act: MainActivity) {
         granted = hasReadPermission(ctx)
     }
 
+    // Quien ya tenía la app: pedir también el permiso de vídeos una vez
+    var askedVideo by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(granted) {
+        if (granted && !askedVideo && Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_MEDIA_VIDEO) != PackageManager.PERMISSION_GRANTED) {
+            askedVideo = true
+            permLauncher.launch(arrayOf(Manifest.permission.READ_MEDIA_VIDEO))
+        }
+    }
     LaunchedEffect(act.resumeTick) {
         granted = hasReadPermission(ctx)
         if (granted) state.reload()
@@ -244,7 +254,7 @@ fun Root(act: MainActivity) {
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         when {
             !granted -> PermissionScreen {
-                val perms = if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.ACCESS_MEDIA_LOCATION)
+                val perms = if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.ACCESS_MEDIA_LOCATION)
                 else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
                 permLauncher.launch(perms)
             }

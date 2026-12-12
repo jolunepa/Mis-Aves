@@ -24,6 +24,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -75,6 +79,10 @@ fun ViewerScreen(act: MainActivity, state: AppState, key: String, start: Int, on
         HorizontalPager(state = pager, key = { photos[it].id }, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize()) { page ->
             val p = photos[page]
             var view by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+            if (p.isVideo) {
+                VideoPage(p, active = pager.currentPage == page, barsShown = showUi) { showUi = it }
+                return@HorizontalPager
+            }
             ZoomableAsyncImage(
                 model = p.uri,
                 contentDescription = p.name,
@@ -179,4 +187,37 @@ fun BottomAction(icon: ImageVector, label: String, tint: androidx.compose.ui.gra
         Icon(icon, label, tint = tint, modifier = Modifier.size(26.dp))
         Text(label, color = C.Sub, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
+}
+
+
+/** Reproductor de vídeo (Media3): controles propios; al mostrarse, también aparecen las barras de la app. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+fun VideoPage(p: Photo, active: Boolean, barsShown: Boolean, onControls: (Boolean) -> Unit) {
+    val ctx = LocalContext.current
+    if (!active) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            coil.compose.AsyncImage(Thumb(p.uri, 1080), p.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            Icon(Icons.Filled.PlayArrow, null, tint = C.Text, modifier = Modifier.size(72.dp).clip(CircleShape).background(C.Bg.copy(alpha = 0.6f)).padding(10.dp))
+        }
+        return
+    }
+    val player = remember(p.id) {
+        androidx.media3.exoplayer.ExoPlayer.Builder(ctx).build().apply {
+            setMediaItem(androidx.media3.common.MediaItem.fromUri(p.uri)); prepare(); playWhenReady = true
+        }
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { c ->
+            androidx.media3.ui.PlayerView(c).apply {
+                this.player = player
+                setShowNextButton(false); setShowPreviousButton(false)
+                setBackgroundColor(C.Bg.toArgb())
+                setControllerVisibilityListener(androidx.media3.ui.PlayerView.ControllerVisibilityListener { v -> onControls(v == android.view.View.VISIBLE) })
+            }
+        },
+        // Deja sitio a las barras de la app para que no tapen los controles del vídeo
+        modifier = Modifier.fillMaxSize().padding(top = if (barsShown) 64.dp else 0.dp, bottom = if (barsShown) 76.dp else 0.dp),
+    )
 }

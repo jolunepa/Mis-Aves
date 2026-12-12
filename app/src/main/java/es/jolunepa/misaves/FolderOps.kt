@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material3.*
@@ -193,6 +194,7 @@ fun PickScreen(act: MainActivity, state: AppState, destRel: String, name: String
                 val isSel = p.id in selected
                 Box(Modifier.aspectRatio(1f).clickable { selected = if (isSel) selected - p.id else selected + p.id }) {
                     AsyncImage(model = Thumb(p.uri, px), contentDescription = p.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(C.Bar))
+                    VideoBadge(p)
                     if (isSel) {
                         Box(Modifier.fillMaxSize().background(C.Bg.copy(alpha = 0.45f)))
                         Icon(Icons.Filled.CheckCircle, null, tint = C.Acc, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp))
@@ -208,5 +210,19 @@ fun PickScreen(act: MainActivity, state: AppState, destRel: String, name: String
             BigButton("Copiar aquí", { if (ok) run(true) }, Modifier.weight(1f), bg = if (ok) C.Card2 else C.Card, fg = if (ok) C.Acc else C.Sub)
             BigButton("Mover aquí", { if (ok) run(false) }, Modifier.weight(1f), bg = if (ok) C.Acc else C.Card, fg = if (ok) C.Bg else C.Sub)
         }
+    }
+}
+
+
+/** Triángulo de "play" y duración sobre la miniatura de un vídeo */
+@Composable
+fun BoxScope.VideoBadge(p: Photo) {
+    if (!p.isVideo) return
+    Row(
+        Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(6.dp)).background(C.Bg.copy(alpha = 0.7f)).padding(horizontal = 5.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.PlayArrow, null, tint = C.Text, modifier = Modifier.size(16.dp))
+        if (p.duration > 0) Text(durText(p.duration), color = C.Text, fontSize = 11.sp)
     }
 }

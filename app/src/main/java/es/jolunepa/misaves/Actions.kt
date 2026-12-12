@@ -16,7 +16,11 @@ object Actions {
         val uris = ArrayList<Uri>(photos.map { it.uri })
         val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).apply { putExtra(Intent.EXTRA_STREAM, uris[0]) }
         else Intent(Intent.ACTION_SEND_MULTIPLE).apply { putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris) }
-        i.type = "image/*"
+        i.type = when {
+            photos.all { it.isVideo } -> "video/*"
+            photos.none { it.isVideo } -> "image/*"
+            else -> "*/*"
+        }
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         if (pkg != null) {
             val candidates = if (pkg == "com.whatsapp") listOf("com.whatsapp", "com.whatsapp.w4b") else listOf(pkg)
@@ -83,7 +87,9 @@ object Actions {
                     put(MediaStore.Images.Media.RELATIVE_PATH, destRel.trimEnd('/') + "/")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
-                val target = cr.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v)
+                val coll = if (p.isVideo) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                else MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val target = cr.insert(coll, v)
                     ?: error("sin destino")
                 cr.openInputStream(p.uri).use { inp ->
                     cr.openOutputStream(target).use { out -> inp!!.copyTo(out!!, 128 * 1024) }

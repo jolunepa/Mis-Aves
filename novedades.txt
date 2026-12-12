@@ -1,2 +1,3 @@
-- Mi Galería puede estar en cualquier carpeta del móvil: si Android no deja ver sus fotos, la app te pide el permiso "Acceso a todos los archivos" y las registra.
-- Si un archivo .nomedia oculta las fotos, la app te ofrece quitarlo (con confirmación).
+- Vídeos: ahora también se ven los vídeos de las carpetas (con su duración en la miniatura) y se reproducen dentro de la app.
+- Con los vídeos puedes hacer lo mismo que con las fotos: compartir, copiar, mover, cambiar nombre y borrar.
+- Al actualizar, la app te pedirá permiso para ver los vídeos.

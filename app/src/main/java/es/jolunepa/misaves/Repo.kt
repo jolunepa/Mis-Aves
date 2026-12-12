@@ -20,7 +20,16 @@ data class Photo(
     val width: Int,
     val height: Int,
     val mime: String,
-)
+    val duration: Long = 0,
+) {
+    val isVideo: Boolean get() = mime.startsWith("video")
+}
+
+/** "1:05" o "1:02:03" */
+fun durText(ms: Long): String {
+    val s = ms / 1000; val h = s / 3600; val m = (s % 3600) / 60; val ss = s % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, ss) else "%d:%02d".format(m, ss)
+}
 
 /** Una especie de MIS AVES o, con phone = true, una carpeta del teléfono (folder = ruta completa). */
 data class Species(val folder: String, val photos: List<Photo>, val phone: Boolean = false) {
@@ -116,45 +125,50 @@ object Prefs {
 object Repo {
     private val collection: Uri get() = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
-    private fun query(ctx: Context, selection: String?, args: Array<String>?): List<Photo> {
+    private fun query(ctx: Context, selection: String?, args: Array<String>?): List<Photo> =
+        queryOne(ctx, false, selection, args) + queryOne(ctx, true, selection, args)
+
+    /** Fotos (video = false) o vídeos (video = true) */
+    private fun queryOne(ctx: Context, video: Boolean, selection: String?, args: Array<String>?): List<Photo> {
         val proj = arrayOf(
-            MediaStore.Images.Media._ID,
-            MediaStore.Images.Media.DISPLAY_NAME,
-            MediaStore.Images.Media.RELATIVE_PATH,
-            MediaStore.Images.Media.VOLUME_NAME,
-            MediaStore.Images.Media.DATE_TAKEN,
-            MediaStore.Images.Media.DATE_MODIFIED,
-            MediaStore.Images.Media.SIZE,
-            MediaStore.Images.Media.WIDTH,
-            MediaStore.Images.Media.HEIGHT,
-            MediaStore.Images.Media.MIME_TYPE,
-            MediaStore.Images.Media.DATE_ADDED,
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.VOLUME_NAME,
+            MediaStore.MediaColumns.DATE_TAKEN,
+            MediaStore.MediaColumns.DATE_MODIFIED,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.WIDTH,
+            MediaStore.MediaColumns.HEIGHT,
+            MediaStore.MediaColumns.MIME_TYPE,
+            MediaStore.MediaColumns.DATE_ADDED,
+            MediaStore.MediaColumns.DURATION,
         )
+        val coll = if (video) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) else collection
         val out = ArrayList<Photo>()
-        ctx.contentResolver.query(collection, proj, selection, args, null)?.use { c ->
-            val iId = c.getColumnIndexOrThrow(proj[0]); val iName = c.getColumnIndexOrThrow(proj[1])
-            val iRel = c.getColumnIndexOrThrow(proj[2]); val iVol = c.getColumnIndexOrThrow(proj[3])
-            val iTak = c.getColumnIndexOrThrow(proj[4]); val iMod = c.getColumnIndexOrThrow(proj[5])
-            val iSize = c.getColumnIndexOrThrow(proj[6]); val iW = c.getColumnIndexOrThrow(proj[7])
-            val iH = c.getColumnIndexOrThrow(proj[8]); val iMime = c.getColumnIndexOrThrow(proj[9])
-            val iAdd = c.getColumnIndexOrThrow(proj[10])
-            while (c.moveToNext()) {
-                val id = c.getLong(iId)
-                val vol = c.getString(iVol) ?: MediaStore.VOLUME_EXTERNAL_PRIMARY
-                val taken = if (!c.isNull(iTak) && c.getLong(iTak) > 0) c.getLong(iTak) else c.getLong(iMod) * 1000
-                out += Photo(
-                    id = id,
-                    uri = ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri(vol), id),
-                    name = c.getString(iName) ?: "",
-                    relPath = (c.getString(iRel) ?: "").trimEnd('/'),
-                    volume = vol,
-                    taken = taken,
-                    added = c.getLong(iAdd) * 1000,
-                    size = c.getLong(iSize),
-                    width = c.getInt(iW),
-                    height = c.getInt(iH),
-                    mime = c.getString(iMime) ?: "image/jpeg",
-                )
+        runCatching {
+            ctx.contentResolver.query(coll, proj, selection, args, null)?.use { c ->
+                val ix = proj.map { c.getColumnIndexOrThrow(it) }
+                while (c.moveToNext()) {
+                    val id = c.getLong(ix[0])
+                    val vol = c.getString(ix[3]) ?: MediaStore.VOLUME_EXTERNAL_PRIMARY
+                    val taken = if (!c.isNull(ix[4]) && c.getLong(ix[4]) > 0) c.getLong(ix[4]) else c.getLong(ix[5]) * 1000
+                    out += Photo(
+                        id = id,
+                        uri = ContentUris.withAppendedId(
+                            if (video) MediaStore.Video.Media.getContentUri(vol) else MediaStore.Images.Media.getContentUri(vol), id),
+                        name = c.getString(ix[1]) ?: "",
+                        relPath = (c.getString(ix[2]) ?: "").trimEnd('/'),
+                        volume = vol,
+                        taken = taken,
+                        added = c.getLong(ix[10]) * 1000,
+                        size = c.getLong(ix[6]),
+                        width = c.getInt(ix[7]),
+                        height = c.getInt(ix[8]),
+                        mime = c.getString(ix[9]) ?: if (video) "video/mp4" else "image/jpeg",
+                        duration = if (c.isNull(ix[11])) 0 else c.getLong(ix[11]),
+                    )
+                }
             }
         }
         return out
@@ -246,8 +260,10 @@ object Repo {
     /** Todas las carpetas del móvil que contienen fotos. */
     fun folders(ctx: Context): List<String> {
         val set = HashSet<String>()
-        ctx.contentResolver.query(collection, arrayOf(MediaStore.Images.Media.RELATIVE_PATH), null, null, null)?.use { c ->
-            while (c.moveToNext()) c.getString(0)?.trimEnd('/')?.let { if (it.isNotEmpty()) set += it }
+        for (coll in listOf(collection, MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL))) runCatching {
+            ctx.contentResolver.query(coll, arrayOf(MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)?.use { c ->
+                while (c.moveToNext()) c.getString(0)?.trimEnd('/')?.let { if (it.isNotEmpty()) set += it }
+            }
         }
         return set.sorted()
     }
@@ -282,7 +298,7 @@ object Repo {
 
     /** Imágenes que hay de verdad en la carpeta (aunque Android no las tenga en su índice). */
     fun filesOnDisk(root: String): List<java.io.File> {
-        val exts = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp", "dng")
+        val exts = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp", "dng", "mp4", "mov", "3gp", "mkv", "webm", "m4v")
         return java.io.File(ext, root).walkTopDown().maxDepth(4)
             .filter { it.isFile && it.extension.lowercase() in exts && !it.name.startsWith(".") }.take(5000).toList()
     }

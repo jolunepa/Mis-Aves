@@ -124,6 +124,7 @@ fun FolderScreen(act: MainActivity, state: AppState, key: String, onBack: () -> 
                             model = Thumb(p.uri, px), contentDescription = p.name, contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize().background(C.Bar),
                         )
+                        VideoBadge(p)
                         if (state.isFav(p) && key != FAV_KEY) Icon(
                             Icons.Filled.Star, null, tint = C.Acc,
                             modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).size(16.dp),
