@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.shape.CircleShape
@@ -208,9 +209,10 @@ fun VideoPage(p: Photo, active: Boolean, barsShown: Boolean, onControls: (Boolea
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
+    var pv by remember { mutableStateOf<androidx.media3.ui.PlayerView?>(null) }
     androidx.compose.ui.viewinterop.AndroidView(
         factory = { c ->
-            androidx.media3.ui.PlayerView(c).apply {
+            SwipePlayerView(c).also { pv = it }.apply {
                 this.player = player
                 setShowNextButton(false); setShowPreviousButton(false)
                 setBackgroundColor(C.Bg.toArgb())
@@ -218,6 +220,19 @@ fun VideoPage(p: Photo, active: Boolean, barsShown: Boolean, onControls: (Boolea
             }
         },
         // Deja sitio a las barras de la app para que no tapen los controles del vídeo
-        modifier = Modifier.fillMaxSize().padding(top = if (barsShown) 64.dp else 0.dp, bottom = if (barsShown) 76.dp else 0.dp),
+        modifier = Modifier.fillMaxSize().padding(top = if (barsShown) 64.dp else 0.dp, bottom = if (barsShown) 76.dp else 0.dp)
+            // Un toque en el vídeo muestra u oculta los controles; deslizar sigue pasando al vídeo/foto siguiente
+            .pointerInput(Unit) {
+                androidx.compose.foundation.gestures.detectTapGestures(onTap = {
+                    pv?.let { v -> if (v.isControllerFullyVisible) v.hideController() else v.showController() }
+                })
+            },
     )
+}
+
+/** PlayerView que no se queda con los toques del fondo, para poder deslizar entre fotos y vídeos. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+class SwipePlayerView(c: android.content.Context) : androidx.media3.ui.PlayerView(c) {
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean = false
 }
