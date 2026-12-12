@@ -194,6 +194,8 @@ object Repo {
                         }
                     }
                 }
+                // y si está metida dentro de otras carpetas, buscarla en todo el móvil
+                allDirs().firstOrNull { normal(it.substringAfterLast('/')) == want }?.let { return it }
             }
             for (rel in all) {
                 val seg = rel.split('/').filter { it.isNotEmpty() }
