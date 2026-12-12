@@ -188,6 +188,22 @@ fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onN
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (!state.allFilesOk()) {
+                        // Sin este permiso no se puede copiar/mover fuera de Imágenes, DCIM o Películas
+                        Row(
+                            Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)).background(C.Card2)
+                                .clickable {
+                                    val i = android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, android.net.Uri.parse("package:${hctx.packageName}"))
+                                    runCatching { hctx.startActivity(i) }.onFailure { hctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                                }.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.FolderOpen, null, tint = C.Acc, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Dar \"Acceso a todos los archivos\" para copiar y mover en cualquier carpeta", color = C.Text, fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
                     Row(
                         Modifier.clip(RoundedCornerShape(99.dp)).background(C.Card).clickable(onClick = onCheckUpdates)
                             .padding(horizontal = 16.dp, vertical = 9.dp),
