@@ -1,0 +1,8 @@
+Longitud del secreto: 3939 / clave: 3939 / alias: 7 / clave2: 3939
+-rw-r--r-- 1 runner runner 2634 Dec 12 14:57 /home/runner/work/_temp/llave.jks
+Longitudes limpias: 24 / 24
+keytool: Keystore type: PKCS12
+keytool: Keystore provider: SUN
+keytool: 
+keytool: Your keystore contains 1 entry
+keytool: 
