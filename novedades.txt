@@ -1,2 +1,1 @@
-- Mantén pulsada una carpeta: Cambiar nombre o Borrar carpeta.
-- Nuevo botón "+ Nueva especie" / "+ Nueva carpeta": le pones nombre y eliges las fotos que van dentro (copiar o mover).
+- El botón para crear una especie o carpeta nueva está ahora en la barra del buscador, junto al botón de ordenar.

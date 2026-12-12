@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.DropdownMenu
@@ -119,6 +120,16 @@ fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onN
             }
             if (q.isNotEmpty()) Icon(Icons.Filled.Close, "Borrar", tint = C.Sub, modifier = Modifier.clickable { q = "" })
             Spacer(Modifier.width(6.dp))
+            if (tlf || state.root != null) {
+                // Crear carpeta nueva (junto al botón de ordenar)
+                Icon(
+                    Icons.Outlined.CreateNewFolder, if (tlf) "Nueva carpeta" else "Nueva especie", tint = C.Acc,
+                    modifier = Modifier.clip(RoundedCornerShape(99.dp)).clickable { newFolder = true }.padding(4.dp).size(26.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.width(1.5.dp).height(24.dp).background(C.Card2))
+                Spacer(Modifier.width(6.dp))
+            }
             SortButton(SpeciesSort.entries, state.speciesSort, { it.label }, if (tlf) "Ordenar carpetas" else "Ordenar especies") { state.changeSpeciesSort(it) }
         }
         Spacer(Modifier.height(10.dp))
@@ -131,9 +142,6 @@ fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onN
         ) {
             if (nq.isEmpty() && favPhotos.isNotEmpty()) {
                 item(key = FAV_KEY) { SpeciesCard("Favoritas", "", favPhotos.size, favPhotos.first(), fav = true) { onOpen(FAV_KEY) } }
-            }
-            if (nq.isEmpty() && (tlf || state.root != null)) {
-                item(key = "__nueva__") { NewFolderCard(if (tlf) "Nueva carpeta" else "Nueva especie") { newFolder = true } }
             }
             items(list, key = { it.folder }) { sp ->
                 SpeciesCard(sp.common, sp.scientific, sp.photos.size, state.coverOf(sp), onLongClick = { menuFor = sp }) { onOpen(sp.folder) }
