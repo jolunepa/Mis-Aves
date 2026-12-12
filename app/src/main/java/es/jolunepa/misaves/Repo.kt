@@ -184,6 +184,17 @@ object Repo {
     fun detectRoot(ctx: Context): String? {
         val all = folders(ctx)
         for (want in listOf("mi galeria", "mis aves")) {
+            if (want == "mi galeria") {
+                // también vale aunque esté vacía (sin fotos todavía)
+                runCatching {
+                    for (base in listOf("Pictures", "DCIM", "", "Download")) {
+                        val dir = if (base.isEmpty()) ext else java.io.File(ext, base)
+                        dir.listFiles()?.firstOrNull { it.isDirectory && normal(it.name) == want }?.let {
+                            return if (base.isEmpty()) it.name else "$base/${it.name}"
+                        }
+                    }
+                }
+            }
             for (rel in all) {
                 val seg = rel.split('/').filter { it.isNotEmpty() }
                 val i = seg.indexOfFirst { normal(it) == want }
@@ -191,6 +202,33 @@ object Repo {
             }
         }
         return null
+    }
+
+    private val ext: java.io.File get() = android.os.Environment.getExternalStorageDirectory()
+    fun dirExists(rel: String): Boolean = java.io.File(ext, rel).isDirectory
+
+    /** Todas las carpetas del móvil (aunque estén vacías), como rutas relativas. Sin ocultas ni Android/. */
+    fun allDirs(): List<String> {
+        val out = ArrayList<String>()
+        fun walk(f: java.io.File, rel: String, depth: Int) {
+            if (depth > 6 || out.size > 6000) return
+            val kids = f.listFiles() ?: return
+            for (k in kids) {
+                if (!k.isDirectory || k.name.startsWith(".")) continue
+                if (depth == 0 && k.name.equals("Android", true)) continue
+                val r = if (rel.isEmpty()) k.name else "$rel/${k.name}"
+                out.add(r); walk(k, r, depth + 1)
+            }
+        }
+        walk(ext, "", 0)
+        return out
+    }
+
+    /** Crea Imágenes/Mi Galería si no existe y devuelve su ruta. */
+    fun createMiGaleria(): String? {
+        val pics = android.os.Environment.DIRECTORY_PICTURES
+        val f = java.io.File(ext, "$pics/Mi Galería")
+        return if (f.isDirectory || f.mkdirs()) "$pics/Mi Galería" else null
     }
 
     /** true si la ruta está dentro de una carpeta llamada "Mi Galería". */

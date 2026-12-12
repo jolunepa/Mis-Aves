@@ -152,7 +152,7 @@ fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onN
                         when {
                             q.isNotEmpty() -> if (tlf) "No hay ninguna carpeta con \"$q\"." else "No hay ninguna especie con \"$q\"."
                             tlf -> "No hay otras carpetas con fotos en el teléfono."
-                            else -> "No hay especies."
+                            else -> "Esta carpeta está vacía. Pulsa el botón de carpeta nueva (junto a ordenar) para crear una y meter fotos."
                         }, color = C.Sub, modifier = Modifier.padding(20.dp),
                     )
                 }

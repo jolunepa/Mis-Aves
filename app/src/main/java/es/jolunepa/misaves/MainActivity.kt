@@ -72,6 +72,8 @@ class AppState(private val ctx: Context) {
     fun titleOf(key: String): String = if (key == FAV_KEY) "Favoritas" else all.firstOrNull { it.folder == key }?.common ?: key.substringBefore(" (")
     var root by mutableStateOf(Prefs.root(ctx))
     var loading by mutableStateOf(true)
+    /** true mientras el usuario está eligiendo carpeta (no se elige ninguna automáticamente) */
+    var choosing by mutableStateOf(false)
     var favs by mutableStateOf(Prefs.favs(ctx))
     var cols by mutableIntStateOf(Prefs.cols(ctx))
     var speciesSort by mutableStateOf(Prefs.speciesSort(ctx))
@@ -106,6 +108,7 @@ class AppState(private val ctx: Context) {
     suspend fun reload() {
         val r0 = withContext(Dispatchers.IO) {
             val saved = root
+            if (saved == null && choosing) return@withContext null
             val found = Repo.detectRoot(ctx)
             // Si existe una carpeta "Mi Galería", tiene preferencia sobre la antigua MIS AVES
             if (saved == null || (normal(saved.substringAfterLast('/')) == "mis aves" && found != null && normal(found.substringAfterLast('/')) == "mi galeria"))
@@ -114,7 +117,7 @@ class AppState(private val ctx: Context) {
         }
         var rr = r0
         var sp = if (rr != null) withContext(Dispatchers.IO) { Repo.load(ctx, rr) } else emptyList()
-        if (sp.isEmpty()) {
+        if (sp.isEmpty() && rr != null && normal(rr.substringAfterLast('/')) != "mi galeria" && !Repo.dirExists(rr)) {
             // La carpeta guardada ya no tiene fotos (p. ej. se renombró MIS AVES a Mi Galería): buscarla de nuevo
             val again = withContext(Dispatchers.IO) { Repo.detectRoot(ctx) }
             if (again != null && again != rr) {
@@ -216,8 +219,8 @@ fun Root(act: MainActivity) {
                 permLauncher.launch(perms)
             }
             state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = C.Acc) }
-            state.mode == "aves" && (state.root == null || state.species.isEmpty()) && stack.last() == Screen.Home -> SetupScreen(state) { r ->
-                Prefs.setRoot(ctx, r); state.root = r; scope.launch { state.reload() }
+            state.mode == "aves" && state.root == null && stack.last() == Screen.Home -> SetupScreen(state) { r ->
+                Prefs.setRoot(ctx, r); state.root = r; state.choosing = false; scope.launch { state.reload() }
             }
             else -> {
                 when (val s = stack.last()) {
@@ -226,7 +229,7 @@ fun Root(act: MainActivity) {
                         onOpen = { stack.add(Screen.Folder(it)) },
                         onNewFolder = { rel, name -> stack.add(Screen.Pick(rel, name)) },
                         onCheckUpdates = checkUpdates,
-                        onChangeFolder = { Prefs.setRoot(ctx, null); state.root = null; state.species = emptyList(); state.changeMode("aves") },
+                        onChangeFolder = { state.choosing = true; Prefs.setRoot(ctx, null); state.root = null; state.species = emptyList(); state.changeMode("aves") },
                     )
                     is Screen.Folder -> FolderScreen(
                         act = act, state = state, key = s.key,
@@ -288,42 +291,6 @@ fun PermissionScreen(onAsk: () -> Unit) {
                 ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
             }.padding(8.dp),
         )
-    }
-}
-
-@Composable
-fun SetupScreen(state: AppState, onPick: (String) -> Unit) {
-    val ctx = LocalContext.current
-    var cands by remember { mutableStateOf<List<Pair<String, Int>>?>(null) }
-    LaunchedEffect(Unit) { cands = withContext(Dispatchers.IO) { Repo.candidates(ctx) } }
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(48); Spacer(Modifier.width(12.dp))
-            Text("Mi Galería", color = C.Light, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            if (state.root == null) "No encuentro la carpeta Mi Galería. Créala dentro de Imágenes (Pictures) con una subcarpeta por tema o especie, o elige abajo la carpeta donde tienes tus fotos."
-            else "La carpeta elegida no tiene fotos. Elige la carpeta donde tienes tus especies.",
-            color = C.Text, fontSize = 15.sp,
-        )
-        Spacer(Modifier.height(12.dp))
-        BigButton("Ver las carpetas del teléfono", { state.changeMode("tlf") }, bg = C.Card2, fg = C.Acc)
-        Spacer(Modifier.height(14.dp))
-        val list = cands
-        if (list == null) CircularProgressIndicator(color = C.Acc)
-        else if (list.isEmpty()) Text("No he encontrado ninguna carpeta con subcarpetas de fotos.", color = C.Sub)
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(list) { (path, n) ->
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.Card)
-                        .clickable { onPick(path) }.padding(14.dp)
-                ) {
-                    Text(path.substringAfterLast('/'), color = C.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text(if (n > 0) "$path · $n carpetas" else "$path · fotos sueltas", color = C.Sub, fontSize = 13.sp)
-                }
-            }
-        }
     }
 }
 
