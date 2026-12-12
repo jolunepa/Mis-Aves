@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
@@ -223,7 +224,7 @@ fun VideoPage(p: Photo, active: Boolean, barsShown: Boolean, onControls: (Boolea
         modifier = Modifier.fillMaxSize().padding(top = if (barsShown) 64.dp else 0.dp, bottom = if (barsShown) 76.dp else 0.dp)
             // Un toque en el vídeo muestra u oculta los controles; deslizar sigue pasando al vídeo/foto siguiente
             .pointerInput(Unit) {
-                androidx.compose.foundation.gestures.detectTapGestures(onTap = {
+                detectTapGestures(onTap = {
                     pv?.let { v -> if (v.isControllerFullyVisible) v.hideController() else v.showController() }
                 })
             },
