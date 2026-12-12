@@ -243,7 +243,7 @@ fun DestinationDialog(state: AppState, mode: DestMode, onDismiss: () -> Unit, on
                     }
                     else -> Column {
                         if (root != null) {
-                            Text("Nueva especie dentro de Mis Aves:", color = C.Sub, fontSize = 13.sp)
+                            Text("Nueva carpeta dentro de Mi Galería:", color = C.Sub, fontSize = 13.sp)
                             Spacer(Modifier.height(6.dp))
                         }
                         FieldBox(newName, { newName = it }, if (root != null) "Nombre común (Nombre científico)" else "Nombre de la carpeta")

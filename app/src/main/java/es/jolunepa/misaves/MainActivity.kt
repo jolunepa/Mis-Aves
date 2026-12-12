@@ -104,11 +104,22 @@ class AppState(private val ctx: Context) {
     fun setColumns(n: Int) { cols = n.coerceIn(1, 7); Prefs.setCols(ctx, cols) }
 
     suspend fun reload() {
-        val r = withContext(Dispatchers.IO) {
+        val r0 = withContext(Dispatchers.IO) {
             root ?: Repo.detectRoot(ctx)?.also { Prefs.setRoot(ctx, it) }
         }
+        var rr = r0
+        var sp = if (rr != null) withContext(Dispatchers.IO) { Repo.load(ctx, rr) } else emptyList()
+        if (sp.isEmpty()) {
+            // La carpeta guardada ya no tiene fotos (p. ej. se renombró MIS AVES a Mi Galería): buscarla de nuevo
+            val again = withContext(Dispatchers.IO) { Repo.detectRoot(ctx) }
+            if (again != null && again != rr) {
+                rr = again; Prefs.setRoot(ctx, again)
+                sp = withContext(Dispatchers.IO) { Repo.load(ctx, again) }
+            }
+        }
+        val r = rr
         root = r
-        species = if (r != null) withContext(Dispatchers.IO) { Repo.load(ctx, r) } else emptyList()
+        species = sp
         phoneFolders = withContext(Dispatchers.IO) { Repo.loadPhone(ctx, r) }
         loading = false
     }
@@ -241,7 +252,7 @@ fun ExitDialog(onDismiss: () -> Unit, onExit: () -> Unit) {
         onDismissRequest = onDismiss,
         containerColor = C.Card, titleContentColor = C.Light, textContentColor = C.Text,
         title = { Text("¿Salir de la aplicación?") },
-        text = { Text("Se cerrará Fototeca por completo.") },
+        text = { Text("Se cerrará Mi Galería por completo.") },
         confirmButton = { BigButton("Salir", onExit) },
         dismissButton = { BigButton("Cancelar", onDismiss, bg = C.Card2, fg = C.Acc) },
     )
@@ -257,7 +268,7 @@ fun PermissionScreen(onAsk: () -> Unit) {
     ) {
         AppIcon(96)
         Spacer(Modifier.height(18.dp))
-        Text("Fototeca", color = C.Light, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("Mi Galería", color = C.Light, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
         Text(
             "Para enseñarte tus aves, la app necesita permiso para ver las fotos del móvil. Elige \"Permitir todo\" para que aparezcan todas.",
@@ -283,11 +294,11 @@ fun SetupScreen(state: AppState, onPick: (String) -> Unit) {
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(48); Spacer(Modifier.width(12.dp))
-            Text("Fototeca", color = C.Light, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Mi Galería", color = C.Light, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(16.dp))
         Text(
-            if (state.root == null) "No encuentro la carpeta MIS AVES. Cópiala en la carpeta Pictures del móvil o elige abajo la carpeta donde tienes tus especies."
+            if (state.root == null) "No encuentro la carpeta Mi Galería. Créala dentro de Imágenes (Pictures) con una subcarpeta por tema o especie, o elige abajo la carpeta donde tienes tus fotos."
             else "La carpeta elegida no tiene fotos. Elige la carpeta donde tienes tus especies.",
             color = C.Text, fontSize = 15.sp,
         )
@@ -386,7 +397,7 @@ fun UpdateDialog(rel: Updater.Release, onClose: () -> Unit) {
                 }
                 needPermission -> {
                     Text(
-                        "Para actualizar, Android necesita que permitas a Fototeca instalar apps. Actívalo en la pantalla que se abre y vuelve aquí.",
+                        "Para actualizar, Android necesita que permitas a Mi Galería instalar apps. Actívalo en la pantalla que se abre y vuelve aquí.",
                         color = C.Text, fontSize = 14.sp, textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(12.dp))

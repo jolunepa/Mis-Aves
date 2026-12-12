@@ -53,7 +53,7 @@ object Updater {
     fun download(ctx: Context, rel: Release, onProgress: (Float) -> Unit): File {
         val dir = File(ctx.cacheDir, "update").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
-        val file = File(dir, "Fototeca-${rel.version}.apk")
+        val file = File(dir, "Mi-Galeria-${rel.version}.apk")
         var url = URL(rel.apkUrl)
         var conn: HttpURLConnection
         var redirects = 0

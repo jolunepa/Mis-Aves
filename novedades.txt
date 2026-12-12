@@ -1,1 +1,3 @@
-- El botón para crear una especie o carpeta nueva está ahora en la barra del buscador, junto al botón de ordenar.
+- La aplicación ahora se llama Mi Galería.
+- El botón Mis Aves pasa a llamarse Mi Galería y busca la carpeta "Mi Galería" (si no existe, sigue usando MIS AVES).
+- La carpeta Mi Galería nunca aparece en Teléfono.

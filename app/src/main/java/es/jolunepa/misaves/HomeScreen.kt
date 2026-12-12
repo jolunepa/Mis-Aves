@@ -95,7 +95,7 @@ fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onN
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             AppIcon(38)
             Spacer(Modifier.width(10.dp))
-            Text("Fototeca", color = C.Light, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Mi Galería", color = C.Light, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
                 Text(if (tlf) "${shown.size} carpetas" else "${shown.size} especies", color = C.Sub, fontSize = 13.sp)
                 Text("$total fotos", color = C.Sub, fontSize = 12.sp)
@@ -178,7 +178,7 @@ fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onN
                     Spacer(Modifier.height(8.dp))
                     val ctx = androidx.compose.ui.platform.LocalContext.current
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Fototeca v${BuildConfig.VERSION_NAME} · creada por ", color = C.Sub, fontSize = 12.sp)
+                        Text("Mi Galería v${BuildConfig.VERSION_NAME} · creada por ", color = C.Sub, fontSize = 12.sp)
                         // Al pulsar el nombre se abre su Instagram (en la app de Instagram si está instalada)
                         Text(
                             "jolunepa", color = C.Acc, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -299,7 +299,7 @@ fun ModeToggle(tlf: Boolean, onChange: (Boolean) -> Unit) {
                     Icon(Icons.Filled.FlutterDash, null, tint = if (on) C.Acc else C.Bar, modifier = Modifier.size(22.dp).offset(y = 2.5.dp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(if (isTlf) "Teléfono" else "Mis Aves", color = fg, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                Text(if (isTlf) "Teléfono" else "Mi Galería", color = fg, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
             }
         }
     }

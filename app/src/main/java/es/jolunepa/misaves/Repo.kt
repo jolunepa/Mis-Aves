@@ -173,9 +173,21 @@ object Repo {
         return children.filter { it.value.size >= 3 }.map { it.key to it.value.size }.sortedByDescending { it.second }
     }
 
-    /** Busca automáticamente una carpeta llamada MIS AVES. */
-    fun detectRoot(ctx: Context): String? =
-        candidates(ctx).map { it.first }.firstOrNull { it.substringAfterLast('/').equals("MIS AVES", ignoreCase = true) }
+    /** Busca automáticamente la carpeta "Mi Galería" (o, si no hay, la antigua "MIS AVES"). */
+    fun detectRoot(ctx: Context): String? {
+        val all = folders(ctx)
+        for (want in listOf("mi galeria", "mis aves")) {
+            for (rel in all) {
+                val seg = rel.split('/').filter { it.isNotEmpty() }
+                val i = seg.indexOfFirst { normal(it) == want }
+                if (i >= 0) return seg.take(i + 1).joinToString("/")
+            }
+        }
+        return null
+    }
+
+    /** true si la ruta está dentro de una carpeta llamada "Mi Galería". */
+    fun inMiGaleria(rel: String): Boolean = rel.split('/').any { normal(it) == "mi galeria" }
 
     /** Todas las carpetas del móvil que contienen fotos. */
     fun folders(ctx: Context): List<String> {
@@ -192,6 +204,7 @@ object Repo {
         for (p in query(ctx, null, null)) {
             if (p.relPath.isEmpty()) continue
             if (root != null && (p.relPath.equals(root, true) || p.relPath.startsWith("$root/", true))) continue
+            if (inMiGaleria(p.relPath)) continue  // la carpeta Mi Galería nunca sale en Teléfono
             byFolder.getOrPut(p.relPath) { ArrayList() }.add(p)
         }
         return byFolder.map { (k, v) -> Species(k, v.sortedByDescending { it.taken }, phone = true) }

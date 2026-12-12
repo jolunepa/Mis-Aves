@@ -1,4 +1,4 @@
-name: Compilar Fototeca
+name: Compilar Mi Galeria
 
 on:
   push:
@@ -60,20 +60,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=$(cat version.txt | tr -d '[:space:]')
-          cp app/build/outputs/apk/release/app-release.apk "Fototeca-v$V.apk"
+          cp app/build/outputs/apk/release/app-release.apk "Mi-Galeria-v$V.apk"
           if gh release view "v$V" >/dev/null 2>&1; then
             echo "La versión v$V ya existe; no se publica de nuevo."
           elif [ -f no-publicar ]; then
             echo "Compilación de prueba: no se publica."
           else
-            gh release create "v$V" "Fototeca-v$V.apk" --title "Fototeca v$V" --notes-file novedades.txt --latest
+            gh release create "v$V" "Mi-Galeria-v$V.apk" --title "Mi Galería v$V" --notes-file novedades.txt --latest
           fi
 
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: Fototeca-apk
-          path: Fototeca-v*.apk
+          name: Mi-Galeria-apk
+          path: Mi-Galeria-v*.apk
 
       - name: Guardar registro de la compilación
         if: always()
