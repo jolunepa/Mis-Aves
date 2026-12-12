@@ -10,6 +10,25 @@ import kotlinx.coroutines.withContext
 
 /** Acciones sobre las fotos: compartir, copiar, mover, renombrar y mandar a la papelera. */
 object Actions {
+    /** Con "Acceso a todos los archivos" se trabaja con los archivos directamente (vale en cualquier carpeta). */
+    private fun fileMode(): Boolean = android.os.Environment.isExternalStorageManager()
+    private fun fileOf(p: Photo) = java.io.File(Repo.ext, "${p.relPath}/${p.name}")
+    private fun freeName(dir: java.io.File, name: String): java.io.File {
+        var f = java.io.File(dir, name); var i = 1
+        val base = name.substringBeforeLast('.'); val e = name.substringAfterLast('.', "")
+        while (f.exists()) { f = java.io.File(dir, if (e.isEmpty()) "$base ($i)" else "$base ($i).$e"); i++ }
+        return f
+    }
+    /** Avisa a Android de los cambios para que la galería se actualice */
+    private suspend fun scan(ctx: Context, paths: List<String>) {
+        if (paths.isEmpty()) return
+        val done = kotlinx.coroutines.CompletableDeferred<Unit>(); var left = paths.size
+        android.media.MediaScannerConnection.scanFile(ctx, paths.toTypedArray(), null) { _, _ -> if (--left <= 0) done.complete(Unit) }
+        kotlinx.coroutines.withTimeoutOrNull(30000) { done.await() }
+    }
+    private fun movable(rel: String) = rel.startsWith("DCIM/", true) || rel.startsWith("Pictures/", true) || rel.startsWith("Movies/", true) ||
+        rel.equals("DCIM", true) || rel.equals("Pictures", true) || rel.equals("Movies", true)
+
 
     fun share(ctx: Context, photos: List<Photo>, pkg: String? = null) {
         if (photos.isEmpty()) return
@@ -45,6 +64,11 @@ object Actions {
         if (newName.isEmpty()) return "Escribe un nombre"
         val ext = p.name.substringAfterLast('.', "")
         if (ext.isNotEmpty() && !newName.endsWith(".$ext", ignoreCase = true)) newName += ".$ext"
+        if (fileMode()) return withContext(Dispatchers.IO) {
+            val src = fileOf(p); val dst = java.io.File(src.parentFile, newName)
+            if (dst.exists()) return@withContext "Ya existe un archivo con ese nombre"
+            if (src.renameTo(dst)) { scan(act, listOf(src.absolutePath, dst.absolutePath)); null } else "No se ha podido cambiar el nombre"
+        }
         if (!askWrite(act, listOf(p))) return "Cancelado"
         return withContext(Dispatchers.IO) {
             runCatching {
@@ -59,6 +83,19 @@ object Actions {
 
     /** Mueve cada foto a la carpeta que diga destFor (por tandas de 400 para no saturar al sistema). */
     suspend fun moveEach(act: MainActivity, photos: List<Photo>, destFor: (Photo) -> String): Int {
+        if (fileMode()) return withContext(Dispatchers.IO) {
+            val changed = ArrayList<String>(); var k = 0
+            for (p in photos) runCatching {
+                val src = fileOf(p); val dir = java.io.File(Repo.ext, destFor(p).trimEnd('/')); dir.mkdirs()
+                if (src.parentFile == dir) return@runCatching
+                val dst = freeName(dir, p.name)
+                if (src.renameTo(dst) || (src.copyTo(dst).exists() && src.delete())) { k++; changed += src.absolutePath; changed += dst.absolutePath }
+            }
+            scan(act, changed); k
+        }
+        if (photos.any { !movable(destFor(it)) || !movable(it.relPath) }) {
+            withContext(Dispatchers.Main) { toast(act, "Para mover aquí, da a la app \"Acceso a todos los archivos\" (aviso en Mi Galería)") }
+        }
         var n = 0
         for (part in photos.chunked(400)) {
             if (!askWrite(act, part)) return n
@@ -77,6 +114,18 @@ object Actions {
     }
 
     suspend fun copy(ctx: Context, photos: List<Photo>, destRel: String): Int = withContext(Dispatchers.IO) {
+        if (fileMode()) {
+            val dir = java.io.File(Repo.ext, destRel.trimEnd('/')); dir.mkdirs()
+            val made = ArrayList<String>()
+            for (p in photos) runCatching {
+                val dst = freeName(dir, p.name)
+                ctx.contentResolver.openInputStream(p.uri).use { i -> dst.outputStream().use { o -> i!!.copyTo(o, 256 * 1024) } }
+                dst.setLastModified(fileOf(p).lastModified())
+                made += dst.absolutePath
+            }
+            scan(ctx, made)
+            return@withContext made.size
+        }
         var n = 0
         val cr = ctx.contentResolver
         for (p in photos) {

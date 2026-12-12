@@ -227,7 +227,7 @@ object Repo {
         return null
     }
 
-    private val ext: java.io.File get() = android.os.Environment.getExternalStorageDirectory()
+    val ext: java.io.File get() = android.os.Environment.getExternalStorageDirectory()
     fun dirExists(rel: String): Boolean = java.io.File(ext, rel).isDirectory
 
     /** Todas las carpetas del móvil (aunque estén vacías), como rutas relativas. Sin ocultas ni Android/. */

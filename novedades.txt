@@ -1,1 +1,1 @@
-- Arreglado: si dentro de Mi Galería hay otra carpeta que contiene todas las especies, la app entra sola en ella y muestra las especies.
+- Arreglado: copiar, mover y cambiar nombre funcionan en Mi Galería aunque esté fuera de Imágenes (por ejemplo dentro de JOLUNEPA), usando el permiso "Acceso a todos los archivos".
