@@ -1,3 +1,1 @@
-- Vídeos: ahora también se ven los vídeos de las carpetas (con su duración en la miniatura) y se reproducen dentro de la app.
-- Con los vídeos puedes hacer lo mismo que con las fotos: compartir, copiar, mover, cambiar nombre y borrar.
-- Al actualizar, la app te pedirá permiso para ver los vídeos.
+- Arreglado: si dentro de Mi Galería hay otra carpeta que contiene todas las especies, la app entra sola en ella y muestra las especies.

@@ -140,6 +140,14 @@ class AppState(private val ctx: Context) {
                 sp = withContext(Dispatchers.IO) { Repo.load(ctx, again) }
             }
         }
+        // Si todo está dentro de una sola subcarpeta (p. ej. "Mi Galería/Mi Galería/especies"), bajar a ella
+        var guard = 0
+        while (rr != null && sp.size == 1 && sp[0].folder.isNotEmpty() && guard++ < 4) {
+            val deeper = "$rr/${sp[0].folder}"
+            val inner = withContext(Dispatchers.IO) { Repo.load(ctx, deeper) }
+            if (inner.size <= 1 && inner.firstOrNull()?.folder?.isEmpty() != false) break
+            rr = deeper; sp = inner; Prefs.setRoot(ctx, deeper)
+        }
         if (sp.isEmpty() && rr != null) {
             val onDisk = withContext(Dispatchers.IO) { runCatching { Repo.filesOnDisk(rr) }.getOrDefault(emptyList()) }
             diskCount = onDisk.size
