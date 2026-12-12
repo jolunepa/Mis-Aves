@@ -48,8 +48,23 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 
 @Composable
-fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onCheckUpdates: () -> Unit, onChangeFolder: () -> Unit) {
+fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onNewFolder: (String, String) -> Unit, onCheckUpdates: () -> Unit, onChangeFolder: () -> Unit) {
     var toDelete by remember { mutableStateOf<Species?>(null) }
+    var menuFor by remember { mutableStateOf<Species?>(null) }
+    var toRename by remember { mutableStateOf<Species?>(null) }
+    var newFolder by remember { mutableStateOf(false) }
+    menuFor?.let { sp -> FolderMenuDialog(sp, onDismiss = { menuFor = null }, onRename = { menuFor = null; toRename = sp }, onDelete = { menuFor = null; toDelete = sp }) }
+    toRename?.let { sp ->
+        FolderRenameDialog(sp, onDismiss = { toRename = null }) { newName ->
+            toRename = null
+            hscope_rename(act, state, sp, newName)
+        }
+    }
+    if (newFolder) NewFolderDialog(state.mode == "tlf", onDismiss = { newFolder = false }) { name ->
+        newFolder = false
+        val rel = if (state.mode == "tlf") "Pictures/$name" else "${state.root}/$name"
+        onNewFolder(rel, name)
+    }
     val hctx = androidx.compose.ui.platform.LocalContext.current
     val hscope = rememberCoroutineScope()
     toDelete?.let { sp ->
@@ -117,8 +132,11 @@ fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onC
             if (nq.isEmpty() && favPhotos.isNotEmpty()) {
                 item(key = FAV_KEY) { SpeciesCard("Favoritas", "", favPhotos.size, favPhotos.first(), fav = true) { onOpen(FAV_KEY) } }
             }
+            if (nq.isEmpty() && (tlf || state.root != null)) {
+                item(key = "__nueva__") { NewFolderCard(if (tlf) "Nueva carpeta" else "Nueva especie") { newFolder = true } }
+            }
             items(list, key = { it.folder }) { sp ->
-                SpeciesCard(sp.common, sp.scientific, sp.photos.size, state.coverOf(sp), onLongClick = { toDelete = sp }) { onOpen(sp.folder) }
+                SpeciesCard(sp.common, sp.scientific, sp.photos.size, state.coverOf(sp), onLongClick = { menuFor = sp }) { onOpen(sp.folder) }
             }
             if (list.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {

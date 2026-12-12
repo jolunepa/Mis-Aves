@@ -57,6 +57,8 @@ sealed class Screen {
     data object Home : Screen()
     data class Folder(val key: String) : Screen()
     data class Viewer(val key: String, val index: Int) : Screen()
+    /** Elegir fotos para meterlas en una carpeta nueva (destRel) */
+    data class Pick(val destRel: String, val name: String) : Screen()
 }
 
 class AppState(private val ctx: Context) {
@@ -206,6 +208,7 @@ fun Root(act: MainActivity) {
                     is Screen.Home -> HomeScreen(
                         act = act, state = state,
                         onOpen = { stack.add(Screen.Folder(it)) },
+                        onNewFolder = { rel, name -> stack.add(Screen.Pick(rel, name)) },
                         onCheckUpdates = checkUpdates,
                         onChangeFolder = { Prefs.setRoot(ctx, null); state.root = null; state.species = emptyList(); state.changeMode("aves") },
                     )
@@ -213,6 +216,10 @@ fun Root(act: MainActivity) {
                         act = act, state = state, key = s.key,
                         onBack = { stack.removeAt(stack.lastIndex) },
                         onOpenPhoto = { i -> stack.add(Screen.Viewer(s.key, i)) },
+                    )
+                    is Screen.Pick -> PickScreen(
+                        act = act, state = state, destRel = s.destRel, name = s.name,
+                        onBack = { stack.removeAt(stack.lastIndex) },
                     )
                     is Screen.Viewer -> ViewerScreen(
                         act = act, state = state, key = s.key, start = s.index,

@@ -1,1 +1,2 @@
-- Botón Borrar junto a Favorita, EXIF y Compartir al ver una foto (va a la papelera, con confirmación).
+- Mantén pulsada una carpeta: Cambiar nombre o Borrar carpeta.
+- Nuevo botón "+ Nueva especie" / "+ Nueva carpeta": le pones nombre y eliges las fotos que van dentro (copiar o mover).

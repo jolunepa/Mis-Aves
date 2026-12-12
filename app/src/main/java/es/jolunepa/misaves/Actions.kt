@@ -51,18 +51,25 @@ object Actions {
         }
     }
 
-    suspend fun move(act: MainActivity, photos: List<Photo>, destRel: String): Int {
-        if (photos.isEmpty() || !askWrite(act, photos)) return 0
-        return withContext(Dispatchers.IO) {
-            var n = 0
-            for (p in photos) {
-                runCatching {
-                    val v = ContentValues().apply { put(MediaStore.Images.Media.RELATIVE_PATH, destRel.trimEnd('/') + "/") }
-                    if (act.contentResolver.update(p.uri, v, null, null) > 0) n++
+    suspend fun move(act: MainActivity, photos: List<Photo>, destRel: String): Int = moveEach(act, photos) { destRel }
+
+    /** Mueve cada foto a la carpeta que diga destFor (por tandas de 400 para no saturar al sistema). */
+    suspend fun moveEach(act: MainActivity, photos: List<Photo>, destFor: (Photo) -> String): Int {
+        var n = 0
+        for (part in photos.chunked(400)) {
+            if (!askWrite(act, part)) return n
+            n += withContext(Dispatchers.IO) {
+                var k = 0
+                for (p in part) {
+                    runCatching {
+                        val v = ContentValues().apply { put(MediaStore.Images.Media.RELATIVE_PATH, destFor(p).trimEnd('/') + "/") }
+                        if (act.contentResolver.update(p.uri, v, null, null) > 0) k++
+                    }
                 }
+                k
             }
-            n
         }
+        return n
     }
 
     suspend fun copy(ctx: Context, photos: List<Photo>, destRel: String): Int = withContext(Dispatchers.IO) {
