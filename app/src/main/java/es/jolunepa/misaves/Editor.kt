@@ -252,9 +252,9 @@ object EditOps {
                     // original en otro formato (png, heic…): el resultado es JPEG, se guarda con nombre .jpg
                     val j = java.io.File(dir, newName); dst.renameTo(j)
                 }
-                val paths = arrayOf(dst.absolutePath)
-                val done = kotlinx.coroutines.CompletableDeferred<Unit>()
-                android.media.MediaScannerConnection.scanFile(act, paths, null) { _, _ -> done.complete(Unit) }
+                val paths = arrayOf(dst.absolutePath, java.io.File(dir, newName).absolutePath).distinct().toTypedArray()
+                val done = kotlinx.coroutines.CompletableDeferred<Unit>(); var left = paths.size
+                android.media.MediaScannerConnection.scanFile(act, paths, null) { _, _ -> if (--left <= 0) done.complete(Unit) }
                 kotlinx.coroutines.withTimeoutOrNull(10000) { done.await() }
             } else if (replace) {
                 if (!withContext(Dispatchers.Main) { Actions.askWriteOne(act, p) }) return@withContext "Cancelado"
@@ -400,9 +400,10 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         ToolButton(Icons.Filled.RotateRight, "Girar 90°") {
                             val n = e.copy(rot = (e.rot + 1) % 4)
-                            // la proporción se gira con la foto
-                            change(n.copy(ratio = if (n.ratio > 0f) 1f / n.ratio else n.ratio, cl = 0f, ct = 0f, cr = 1f, cb = 1f))
-                            if (e.ratio != 0f) vertical = !vertical
+                            // la proporción se gira con la foto (el ancho y el alto se intercambian)
+                            val nr = n.copy(ratio = if (n.ratio > 0f) 1f / n.ratio else n.ratio)
+                            change(if (g != null) fitRatio(nr, g.height, g.width) else nr.copy(cl = 0f, ct = 0f, cr = 1f, cb = 1f))
+                            if (nr.ratio > 0f && nr.ratio != 1f) vertical = !vertical
                         }
                         ToolButton(Icons.Filled.Flip, "Voltear") { change(e.copy(flip = !e.flip)) }
                         ToolButton(Icons.AutoMirrored.Filled.Undo, "Restablecer") { ratioLabel = "Libre"; vertical = false; change(Edit(filter = e.filter, brightness = e.brightness, contrast = e.contrast, saturation = e.saturation, warmth = e.warmth, sharp = e.sharp, shadows = e.shadows, text = e.text, textSize = e.textSize, textColor = e.textColor, textPos = e.textPos)) }
@@ -509,6 +510,7 @@ private fun doSave(
         }
         setSaving(false)
         if (err == null) {
+            if (replace) coil.Coil.imageLoader(act).memoryCache?.clear()   // que no se vea la miniatura antigua
             toast(act, if (replace) "Foto sustituida" else "Copia guardada"); state.reload(); onClose()
         } else toast(act, err)
     }
