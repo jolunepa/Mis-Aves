@@ -54,6 +54,7 @@ object Actions {
     }
 
     /** Pide permiso al sistema para modificar estas fotos. */
+    suspend fun askWriteOne(act: MainActivity, p: Photo): Boolean = askWrite(act, listOf(p))
     suspend fun askWrite(act: MainActivity, photos: List<Photo>): Boolean {
         val pi = MediaStore.createWriteRequest(act.contentResolver, photos.map { it.uri })
         return act.askSystem(pi)

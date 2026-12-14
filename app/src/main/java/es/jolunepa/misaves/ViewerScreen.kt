@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.ScreenRotation
@@ -48,7 +49,7 @@ import me.saket.telephoto.zoomable.rememberZoomableImageState
 import me.saket.telephoto.zoomable.rememberZoomableState
 
 @Composable
-fun ViewerScreen(act: MainActivity, state: AppState, key: String, start: Int, onBack: () -> Unit) {
+fun ViewerScreen(act: MainActivity, state: AppState, key: String, start: Int, onBack: () -> Unit, onEdit: (Photo) -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val photos = remember(state.species, state.phoneFolders, key, state.photoSort) { state.photosFor(key) }
@@ -137,6 +138,7 @@ fun ViewerScreen(act: MainActivity, state: AppState, key: String, start: Int, on
             ) {
                 val fav = state.isFav(current)
                 BottomAction(if (fav) Icons.Filled.Star else Icons.Outlined.StarBorder, "Favorita") { state.toggleFav(current) }
+                if (!current.isVideo) BottomAction(Icons.Outlined.Edit, "Editar", tint = C.Acc) { onEdit(current) }
                 BottomAction(Icons.Outlined.Info, "EXIF") { sheet = true }
                 BottomAction(Icons.Outlined.Share, "Compartir") { Actions.share(ctx, listOf(current)) }
                 BottomAction(Icons.Outlined.Delete, "Borrar", tint = C.Danger) { confirmDelete = true }

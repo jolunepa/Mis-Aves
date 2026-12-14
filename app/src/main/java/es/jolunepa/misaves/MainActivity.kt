@@ -60,6 +60,8 @@ sealed class Screen {
     data class Viewer(val key: String, val index: Int) : Screen()
     /** Elegir fotos para meterlas en una carpeta nueva (destRel) */
     data class Pick(val destRel: String, val name: String) : Screen()
+    /** Editor de una foto */
+    data class Edit(val photoId: Long) : Screen()
 }
 
 class AppState(private val ctx: Context) {
@@ -70,6 +72,7 @@ class AppState(private val ctx: Context) {
     /** Lo que se ve en el inicio según el botón elegido. */
     val shown: List<Species> get() = if (mode == "tlf") phoneFolders else species
     private val all: List<Species> get() = species + phoneFolders
+    fun photoById(id: Long): Photo? = all.asSequence().flatMap { it.photos.asSequence() }.firstOrNull { it.id == id }
     fun titleOf(key: String): String = if (key == FAV_KEY) "Favoritas" else all.firstOrNull { it.folder == key }?.common ?: key.substringBefore(" (")
     var root by mutableStateOf(Prefs.root(ctx))
     var loading by mutableStateOf(true)
@@ -291,9 +294,15 @@ fun Root(act: MainActivity) {
                     is Screen.Viewer -> ViewerScreen(
                         act = act, state = state, key = s.key, start = s.index,
                         onBack = { stack.removeAt(stack.lastIndex) },
+                        onEdit = { ph -> stack.add(Screen.Edit(ph.id)) },
                     )
+                    is Screen.Edit -> {
+                        val ph = state.photoById(s.photoId)
+                        if (ph == null) LaunchedEffect(Unit) { stack.removeAt(stack.lastIndex) }
+                        else EditorScreen(act, state, ph) { stack.removeAt(stack.lastIndex) }
+                    }
                 }
-                BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
+                BackHandler(enabled = stack.size > 1 && stack.last() !is Screen.Edit) { stack.removeAt(stack.lastIndex) }
                 BackHandler(enabled = stack.size == 1) { askExit = true }
             }
         }

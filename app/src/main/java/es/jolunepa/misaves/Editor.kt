@@ -1,0 +1,629 @@
+package es.jolunepa.misaves
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas as ComposeCanvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.exifinterface.media.ExifInterface
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** Todo lo que se ha cambiado en la foto. Las coordenadas de recorte van de 0 a 1. */
+data class Edit(
+    val rot: Int = 0,               // giros de 90° (0..3)
+    val flip: Boolean = false,      // espejo horizontal
+    val straighten: Float = 0f,     // grados (-15..15)
+    val cl: Float = 0f, val ct: Float = 0f, val cr: Float = 1f, val cb: Float = 1f,
+    val ratio: Float = 0f,          // 0 = libre, -1 = original
+    val brightness: Float = 0f, val contrast: Float = 0f, val saturation: Float = 0f,
+    val warmth: Float = 0f, val sharp: Float = 0f, val shadows: Float = 0f,
+    val filter: String = "Ninguno",
+    val text: String = "", val textSize: Float = 5f, val textColor: Int = 0, val textPos: Int = 5,
+)
+
+val FILTERS = listOf("Ninguno", "Vivo", "Cálido", "Frío", "Blanco y negro", "Sepia", "Mate")
+val TEXT_COLORS = listOf(Color.White, Color.Black, C.Acc, Color(0xFFFFD166))
+val POS_NAMES = listOf("Arriba izq.", "Arriba", "Arriba der.", "Abajo izq.", "Abajo", "Abajo der.")
+
+object EditOps {
+    /** Giros, espejo y enderezado (ampliando lo justo para que no queden esquinas vacías). */
+    fun geometry(src: Bitmap, e: Edit): Bitmap {
+        var b = src
+        if (e.rot % 4 != 0 || e.flip) {
+            val m = Matrix(); m.postRotate(90f * e.rot); if (e.flip) m.postScale(-1f, 1f)
+            b = Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
+        }
+        if (abs(e.straighten) > 0.01f) {
+            val w = b.width.toFloat(); val h = b.height.toFloat()
+            val a = Math.toRadians(abs(e.straighten).toDouble())
+            val s = max((w * cos(a) + h * sin(a)) / w, (w * sin(a) + h * cos(a)) / h).toFloat()
+            val out = Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            c.translate(w / 2, h / 2); c.rotate(e.straighten); c.scale(s, s); c.translate(-w / 2, -h / 2)
+            c.drawBitmap(b, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+            b = out
+        }
+        return b
+    }
+
+    fun crop(b: Bitmap, e: Edit): Bitmap {
+        if (e.cl <= 0.001f && e.ct <= 0.001f && e.cr >= 0.999f && e.cb >= 0.999f) return b
+        val x = (e.cl * b.width).roundToInt().coerceIn(0, b.width - 1)
+        val y = (e.ct * b.height).roundToInt().coerceIn(0, b.height - 1)
+        val w = ((e.cr - e.cl) * b.width).roundToInt().coerceIn(1, b.width - x)
+        val h = ((e.cb - e.ct) * b.height).roundToInt().coerceIn(1, b.height - y)
+        return Bitmap.createBitmap(b, x, y, w, h)
+    }
+
+    /** Luz, color, filtro y nitidez, píxel a píxel (en varios hilos). */
+    suspend fun color(src: Bitmap, e: Edit): Bitmap {
+        val noColor = e.brightness == 0f && e.contrast == 0f && e.saturation == 0f && e.warmth == 0f &&
+            e.shadows == 0f && e.sharp == 0f && e.filter == "Ninguno"
+        if (noColor) return src
+        val w = src.width; val h = src.height
+        val px = IntArray(w * h); src.getPixels(px, 0, w, 0, 0, w, h)
+        var bri = e.brightness * 1.1f; var con = 1f + e.contrast / 100f; var sat = 1f + e.saturation / 100f; var warm = e.warmth * 0.6f
+        var mono = false; var sepia = false; var mate = false
+        when (e.filter) {
+            "Vivo" -> { sat += 0.3f; con += 0.12f }
+            "Cálido" -> warm += 18f
+            "Frío" -> warm -= 18f
+            "Blanco y negro" -> { mono = true; con += 0.1f }
+            "Sepia" -> { mono = true; sepia = true }
+            "Mate" -> { mate = true; con -= 0.08f; sat -= 0.15f }
+        }
+        val sh = e.shadows
+        val out = IntArray(w * h)
+        coroutineScope {
+            val parts = 6
+            (0 until parts).map { k ->
+                async(Dispatchers.Default) {
+                    val from = h * k / parts; val to = h * (k + 1) / parts
+                    for (i in from * w until to * w) {
+                        val c = px[i]
+                        var r = ((c shr 16) and 255).toFloat(); var g = ((c shr 8) and 255).toFloat(); var b = (c and 255).toFloat()
+                        r += bri; g += bri; b += bri
+                        r = (r - 128f) * con + 128f; g = (g - 128f) * con + 128f; b = (b - 128f) * con + 128f
+                        if (sh != 0f) {
+                            val l = (0.299f * r + 0.587f * g + 0.114f * b).coerceIn(0f, 255f)
+                            if (l < 128f) { val d = sh * (1f - l / 128f) * 0.9f; r += d; g += d; b += d }
+                        }
+                        r += warm; b -= warm
+                        val gray = 0.299f * r + 0.587f * g + 0.114f * b
+                        if (mono) { r = gray; g = gray; b = gray } else { r = gray + (r - gray) * sat; g = gray + (g - gray) * sat; b = gray + (b - gray) * sat }
+                        if (sepia) { r = gray * 1.07f + 20f; g = gray * 0.95f + 8f; b = gray * 0.78f }
+                        if (mate) { r = 18f + r * 0.9f; g = 18f + g * 0.9f; b = 22f + b * 0.9f }
+                        out[i] = (c and -0x1000000) or (r.toInt().coerceIn(0, 255) shl 16) or (g.toInt().coerceIn(0, 255) shl 8) or b.toInt().coerceIn(0, 255)
+                    }
+                }
+            }.awaitAll()
+        }
+        var res = out
+        if (e.sharp > 0f) {
+            val k = e.sharp / 100f * 1.4f
+            val s2 = IntArray(w * h)
+            coroutineScope {
+                val parts = 6
+                (0 until parts).map { p ->
+                    async(Dispatchers.Default) {
+                        for (y in h * p / parts until h * (p + 1) / parts) for (x in 0 until w) {
+                            val i = y * w + x
+                            if (x == 0 || y == 0 || x == w - 1 || y == h - 1) { s2[i] = res[i]; continue }
+                            val c = res[i]; val n1 = res[i - 1]; val n2 = res[i + 1]; val n3 = res[i - w]; val n4 = res[i + w]
+                            fun ch(v: Int, sft: Int) = (v shr sft) and 255
+                            fun one(sft: Int): Int {
+                                val cc = ch(c, sft).toFloat(); val avg = (ch(n1, sft) + ch(n2, sft) + ch(n3, sft) + ch(n4, sft)) / 4f
+                                return (cc + (cc - avg) * k).toInt().coerceIn(0, 255)
+                            }
+                            s2[i] = (c and -0x1000000) or (one(16) shl 16) or (one(8) shl 8) or one(0)
+                        }
+                    }
+                }.awaitAll()
+            }
+            res = s2
+        }
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bmp.setPixels(res, 0, w, 0, 0, w, h)
+        return bmp
+    }
+
+    fun text(b: Bitmap, e: Edit): Bitmap {
+        if (e.text.isBlank()) return b
+        val out = if (b.isMutable) b else b.copy(Bitmap.Config.ARGB_8888, true)
+        val c = Canvas(out)
+        val col = TEXT_COLORS[e.textColor]
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb((col.alpha * 255).toInt(), (col.red * 255).toInt(), (col.green * 255).toInt(), (col.blue * 255).toInt())
+            textSize = out.width * e.textSize / 100f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setShadowLayer(textSize * 0.08f, 0f, textSize * 0.04f, if (e.textColor == 1) 0x66FFFFFF else 0x99000000.toInt())
+        }
+        val margin = out.width * 0.03f
+        val tw = p.measureText(e.text)
+        val x = when (e.textPos % 3) { 0 -> margin; 1 -> (out.width - tw) / 2; else -> out.width - tw - margin }
+        val y = if (e.textPos < 3) margin - p.ascent() else out.height - margin - p.descent()
+        c.drawText(e.text, x, y, p)
+        return out
+    }
+
+    suspend fun all(src: Bitmap, e: Edit): Bitmap = text(color(crop(geometry(src, e), e), e), e)
+
+    fun decode(ctx: Context, p: Photo, maxSide: Int?): Bitmap =
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, p.uri)) { dec, info, _ ->
+            dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            dec.isMutableRequired = true
+            if (maxSide != null) {
+                val s = maxSide.toFloat() / max(info.size.width, info.size.height)
+                if (s < 1f) dec.setTargetSize((info.size.width * s).roundToInt(), (info.size.height * s).roundToInt())
+            }
+        }
+
+    private val EXIF_TAGS = listOf(
+        ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_LENS_MAKE, ExifInterface.TAG_LENS_MODEL,
+        ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+        ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, ExifInterface.TAG_EXPOSURE_BIAS_VALUE,
+        ExifInterface.TAG_EXPOSURE_PROGRAM, ExifInterface.TAG_METERING_MODE, ExifInterface.TAG_FLASH, ExifInterface.TAG_WHITE_BALANCE,
+        ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED,
+        ExifInterface.TAG_OFFSET_TIME, ExifInterface.TAG_OFFSET_TIME_ORIGINAL, ExifInterface.TAG_SUBSEC_TIME_ORIGINAL,
+        ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF, ExifInterface.TAG_GPS_LONGITUDE, ExifInterface.TAG_GPS_LONGITUDE_REF,
+        ExifInterface.TAG_GPS_ALTITUDE, ExifInterface.TAG_GPS_ALTITUDE_REF, ExifInterface.TAG_ARTIST, ExifInterface.TAG_COPYRIGHT,
+        ExifInterface.TAG_IMAGE_DESCRIPTION, ExifInterface.TAG_BODY_SERIAL_NUMBER, ExifInterface.TAG_LENS_SPECIFICATION,
+    )
+
+    /** Guarda la foto editada como JPEG con los datos EXIF de la original. Devuelve null si va bien o el error. */
+    suspend fun save(act: MainActivity, p: Photo, bmp: Bitmap, replace: Boolean): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val tmp = java.io.File(act.cacheDir, "editada.jpg")
+            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            // copiar EXIF de la original
+            val oldExif = act.contentResolver.openInputStream(p.uri)?.use { ExifInterface(it) }
+            val ne = ExifInterface(tmp)
+            if (oldExif != null) for (t in EXIF_TAGS) oldExif.getAttribute(t)?.let { ne.setAttribute(t, it) }
+            ne.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+            ne.setAttribute(ExifInterface.TAG_SOFTWARE, "Mi Galería")
+            ne.saveAttributes()
+
+            val base = p.name.substringBeforeLast('.')
+            val newName = if (replace) "$base.jpg" else "${base}_editada.jpg"
+            if (android.os.Environment.isExternalStorageManager()) {
+                val dir = java.io.File(Repo.ext, p.relPath)
+                val orig = java.io.File(dir, p.name)
+                val dst = if (replace) orig else run {
+                    var f = java.io.File(dir, newName); var i = 2
+                    while (f.exists()) { f = java.io.File(dir, "${base}_editada ($i).jpg"); i++ }
+                    f
+                }
+                tmp.inputStream().use { i -> dst.outputStream().use { o -> i.copyTo(o) } }
+                if (replace && !p.name.endsWith(".jpg", true) && !p.name.endsWith(".jpeg", true)) {
+                    // original en otro formato (png, heic…): el resultado es JPEG, se guarda con nombre .jpg
+                    val j = java.io.File(dir, newName); dst.renameTo(j)
+                }
+                val paths = arrayOf(dst.absolutePath)
+                val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+                android.media.MediaScannerConnection.scanFile(act, paths, null) { _, _ -> done.complete(Unit) }
+                kotlinx.coroutines.withTimeoutOrNull(10000) { done.await() }
+            } else if (replace) {
+                if (!withContext(Dispatchers.Main) { Actions.askWriteOne(act, p) }) return@withContext "Cancelado"
+                act.contentResolver.openOutputStream(p.uri, "wt")!!.use { o -> tmp.inputStream().use { it.copyTo(o) } }
+            } else {
+                val v = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, newName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, p.relPath + "/")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = act.contentResolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v)
+                    ?: return@withContext "No se puede guardar en esta carpeta"
+                act.contentResolver.openOutputStream(uri)!!.use { o -> tmp.inputStream().use { it.copyTo(o) } }
+                act.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            }
+            tmp.delete()
+            null
+        }.getOrElse { "No se ha podido guardar: ${it.message ?: "error"}" }
+    }
+}
+
+/** Rectángulo de recorte más grande posible con la proporción pedida (en coordenadas 0..1). */
+fun fitRatio(e: Edit, imgW: Int, imgH: Int): Edit {
+    val r = when {
+        e.ratio == 0f -> return e.copy(cl = 0f, ct = 0f, cr = 1f, cb = 1f)
+        e.ratio < 0f -> imgW.toFloat() / imgH
+        else -> e.ratio
+    }
+    // ancho relativo / alto relativo que da esa proporción en píxeles
+    var w = 1f; var h = (imgW / r) / imgH
+    if (h > 1f) { h = 1f; w = (imgH * r) / imgW }
+    val l = (1f - w) / 2f; val t = (1f - h) / 2f
+    return e.copy(cl = l, ct = t, cr = l + w, cb = t + h)
+}
+
+@Composable
+fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var src by remember { mutableStateOf<Bitmap?>(null) }
+    var e by remember { mutableStateOf(Edit()) }
+    val history = remember { mutableStateListOf<Edit>() }
+    var tab by remember { mutableIntStateOf(0) }
+    var geo by remember { mutableStateOf<Bitmap?>(null) }       // vista con giros/enderezado (sin recorte)
+    var preview by remember { mutableStateOf<Bitmap?>(null) }   // vista final (recorte + color + texto)
+    var showOriginal by remember { mutableStateOf(false) }
+    var askSave by remember { mutableStateOf(false) }
+    var askDiscard by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var vertical by remember { mutableStateOf(false) }
+    var ratioLabel by remember { mutableStateOf("Libre") }
+
+    fun push() { history.add(e); if (history.size > 40) history.removeAt(0) }
+    fun change(n: Edit) { push(); e = n }
+
+    LaunchedEffect(p.id) { src = withContext(Dispatchers.IO) { runCatching { EditOps.decode(ctx, p, 1600) }.getOrNull() } }
+    LaunchedEffect(src, e.rot, e.flip, e.straighten) {
+        val s = src ?: return@LaunchedEffect
+        geo = withContext(Dispatchers.Default) { EditOps.geometry(s, e) }
+    }
+    LaunchedEffect(geo, e) {
+        val g = geo ?: return@LaunchedEffect
+        delay(40)
+        preview = withContext(Dispatchers.Default) { EditOps.text(EditOps.color(EditOps.crop(g, e), e), e) }
+    }
+
+    val changed = e != Edit()
+    BackHandler { if (changed) askDiscard = true else onClose() }
+
+    Column(Modifier.fillMaxSize().background(C.Bg).systemBarsPadding()) {
+        // barra superior
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { if (changed) askDiscard = true else onClose() }) { Icon(Icons.Filled.Close, "Cerrar", tint = C.Text) }
+            Text(listOf("Recortar", "Ajustes", "Filtros", "Texto")[tab], color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            IconButton(onClick = { if (history.isNotEmpty()) e = history.removeAt(history.lastIndex) }, enabled = history.isNotEmpty()) {
+                Icon(Icons.AutoMirrored.Filled.Undo, "Deshacer", tint = if (history.isNotEmpty()) C.Text else C.Card2)
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(99.dp)).background(if (changed) C.Acc else C.Card).clickable(enabled = changed && !saving) { askSave = true }
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+            ) { Text("Guardar", color = if (changed) C.Bg else C.Sub, fontWeight = FontWeight.Bold) }
+        }
+
+        // foto
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+            when {
+                src == null -> CircularProgressIndicator(color = C.Acc)
+                tab == 0 -> geo?.let { g -> CropView(g, e, onDragEnd = { old -> history.add(old) }) { e = it } }
+                else -> {
+                    val show = if (showOriginal) src else preview
+                    show?.let { b ->
+                        Image(
+                            b.asImageBitmap(), null, contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                                detectTapGestures(onPress = { showOriginal = true; tryAwaitRelease(); showOriginal = false })
+                            },
+                        )
+                    }
+                }
+            }
+            if (saving) Box(Modifier.fillMaxSize().background(C.Bg.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = C.Acc); Spacer(Modifier.height(10.dp)); Text("Guardando…", color = C.Text)
+                }
+            }
+        }
+
+        // herramientas de cada pestaña
+        Column(Modifier.fillMaxWidth().heightIn(max = 330.dp).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+            when (tab) {
+                0 -> {
+                    val g = geo
+                    val ratios = listOf("Libre" to 0f, "Original" to -1f, "1:1" to 1f, "3:2" to 1.5f, "4:3" to 4f / 3f,
+                        "5:4" to 1.25f, "16:9" to 16f / 9f, "1,91:1" to 1.91f, "2:1" to 2f)
+                    fun apply(label: String, base: Float, vert: Boolean) {
+                        if (g == null) return
+                        val r = when { base <= 0f || base == 1f -> base; vert -> 1f / base; else -> base }
+                        ratioLabel = label
+                        change(fitRatio(e.copy(ratio = r), g.width, g.height))
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ratios.forEach { (l, v) -> Chip(l, ratioLabel == l) { apply(l, v, vertical) } }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Chip(if (vertical) "▯ Vertical" else "▭ Horizontal", true, outlined = true) {
+                            vertical = !vertical
+                            ratios.firstOrNull { it.first == ratioLabel }?.let { (l, v) -> apply(l, v, vertical) }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Enderezar", color = C.Sub, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text("${"%.1f".format(e.straighten)}°", color = C.Acc, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    var startSt by remember { mutableStateOf<Edit?>(null) }
+                    Slider(
+                        value = e.straighten, onValueChange = { if (startSt == null) startSt = e; e = e.copy(straighten = it) },
+                        onValueChangeFinished = { startSt?.let { history.add(it) }; startSt = null },
+                        valueRange = -15f..15f, colors = sliderColors(),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        ToolButton(Icons.Filled.RotateRight, "Girar 90°") {
+                            val n = e.copy(rot = (e.rot + 1) % 4)
+                            // la proporción se gira con la foto
+                            change(n.copy(ratio = if (n.ratio > 0f) 1f / n.ratio else n.ratio, cl = 0f, ct = 0f, cr = 1f, cb = 1f))
+                            if (e.ratio != 0f) vertical = !vertical
+                        }
+                        ToolButton(Icons.Filled.Flip, "Voltear") { change(e.copy(flip = !e.flip)) }
+                        ToolButton(Icons.AutoMirrored.Filled.Undo, "Restablecer") { ratioLabel = "Libre"; vertical = false; change(Edit(filter = e.filter, brightness = e.brightness, contrast = e.contrast, saturation = e.saturation, warmth = e.warmth, sharp = e.sharp, shadows = e.shadows, text = e.text, textSize = e.textSize, textColor = e.textColor, textPos = e.textPos)) }
+                    }
+                }
+                1 -> {
+                    var startAd by remember { mutableStateOf<Edit?>(null) }
+                    @Composable
+                    fun adj(name: String, v: Float, set: (Float) -> Edit, range: ClosedFloatingPointRange<Float> = -100f..100f) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, color = C.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            Text((if (v > 0) "+" else "") + v.roundToInt(), color = C.Acc, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Slider(
+                            value = v, onValueChange = { if (startAd == null) startAd = e; e = set(it) },
+                            onValueChangeFinished = { startAd?.let { history.add(it) }; startAd = null },
+                            valueRange = range, colors = sliderColors(), modifier = Modifier.height(30.dp),
+                        )
+                    }
+                    adj("Brillo", e.brightness, { e.copy(brightness = it) })
+                    adj("Contraste", e.contrast, { e.copy(contrast = it) })
+                    adj("Saturación", e.saturation, { e.copy(saturation = it) })
+                    adj("Calidez", e.warmth, { e.copy(warmth = it) })
+                    adj("Sombras", e.shadows, { e.copy(shadows = it) })
+                    adj("Nitidez", e.sharp, { e.copy(sharp = it) }, 0f..100f)
+                    Text("Mantén pulsada la foto para ver la original", color = C.Sub, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+                }
+                2 -> {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FILTERS.forEach { f -> Chip(f, e.filter == f) { change(e.copy(filter = f)) } }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("Mantén pulsada la foto para ver la original", color = C.Sub, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+                }
+                else -> {
+                    FieldBox(e.text, { e = e.copy(text = it) }, "Escribe un texto o tu firma")
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Chip("Mi firma", false) { change(e.copy(text = "Jose A. Gómez Vázquez · www.jolunepa.es")) }
+                        TEXT_COLORS.forEachIndexed { i, c ->
+                            Box(
+                                Modifier.size(34.dp).clip(CircleShape).background(c)
+                                    .border(3.dp, if (e.textColor == i) C.Acc else C.Card2, CircleShape).clickable { change(e.copy(textColor = i)) },
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Tamaño", color = C.Text, fontSize = 14.sp, modifier = Modifier.width(70.dp))
+                        Slider(value = e.textSize, onValueChange = { e = e.copy(textSize = it) }, valueRange = 2f..12f, colors = sliderColors(), modifier = Modifier.weight(1f))
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        POS_NAMES.forEachIndexed { i, n -> Chip(n, e.textPos == i) { change(e.copy(textPos = i)) } }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+
+        // pestañas
+        Row(Modifier.fillMaxWidth().background(C.Bar).padding(vertical = 6.dp)) {
+            listOf("Recortar", "Ajustes", "Filtros", "Texto").forEachIndexed { i, t ->
+                Column(Modifier.weight(1f).clickable { tab = i }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(t, color = if (tab == i) C.Acc else C.Sub, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Box(Modifier.width(40.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (tab == i) C.Acc else Color.Transparent))
+                }
+            }
+        }
+    }
+
+    if (askDiscard) ConfirmDialog(
+        title = "Descartar cambios", text = "Saldrás del editor sin guardar lo que has cambiado.", ok = "Descartar",
+        onDismiss = { askDiscard = false },
+    ) { askDiscard = false; onClose() }
+
+    if (askSave) AlertDialog(
+        onDismissRequest = { askSave = false }, containerColor = C.Card, titleContentColor = C.Light,
+        title = { Text("Guardar cambios") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("¿Cómo quieres guardar la foto?", color = C.Text)
+                SaveOption("Guardar como copia", "La original no se toca", C.Acc, C.Card2) { askSave = false; doSave(act, state, p, src, e, false, scope, { saving = it }, onClose) }
+                SaveOption("Sustituir la original", "No se puede deshacer", C.Danger, C.Card) { askSave = false; doSave(act, state, p, src, e, true, scope, { saving = it }, onClose) }
+            }
+        },
+        confirmButton = {}, dismissButton = { TextButton(onClick = { askSave = false }) { Text("Cancelar", color = C.Sub) } },
+    )
+}
+
+private fun doSave(
+    act: MainActivity, state: AppState, p: Photo, preview: Bitmap?, e: Edit, replace: Boolean,
+    scope: kotlinx.coroutines.CoroutineScope, setSaving: (Boolean) -> Unit, onClose: () -> Unit,
+) {
+    if (preview == null) return
+    setSaving(true)
+    scope.launch {
+        val err = withContext(Dispatchers.Default) {
+            runCatching {
+                // se edita la foto a tamaño completo
+                val full = withContext(Dispatchers.IO) { EditOps.decode(act, p, null) }
+                val res = EditOps.all(full, e)
+                EditOps.save(act, p, res, replace)
+            }.getOrElse { "No se ha podido guardar (¿foto demasiado grande?)" }
+        }
+        setSaving(false)
+        if (err == null) {
+            toast(act, if (replace) "Foto sustituida" else "Copia guardada"); state.reload(); onClose()
+        } else toast(act, err)
+    }
+}
+
+@Composable
+private fun SaveOption(title: String, sub: String, col: Color, bg: Color, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(bg).border(2.dp, col, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text(title, color = col, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(sub, color = C.Sub, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun Chip(t: String, on: Boolean, outlined: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(99.dp))
+            .background(if (on && !outlined) C.Acc else if (outlined) C.Card2 else C.Card)
+            .then(if (outlined) Modifier.border(1.5.dp, C.Acc, RoundedCornerShape(99.dp)) else Modifier)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+    ) { Text(t, color = if (on && !outlined) C.Bg else C.Text, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, fontSize = 14.sp) }
+}
+
+@Composable
+private fun ToolButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(6.dp)) {
+        Box(Modifier.size(46.dp).clip(CircleShape).background(C.Card), contentAlignment = Alignment.Center) { Icon(icon, label, tint = C.Text) }
+        Text(label, color = C.Sub, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun sliderColors() = SliderDefaults.colors(thumbColor = C.Text, activeTrackColor = C.Acc, inactiveTrackColor = C.Card2)
+
+/** La foto con el marco de recorte: esquinas para ajustar y arrastrar dentro para mover. */
+@Composable
+private fun CropView(g: Bitmap, e: Edit, onDragEnd: (Edit) -> Unit, onChange: (Edit) -> Unit) {
+    var box by remember { mutableStateOf(IntSize.Zero) }
+    val img = remember(g) { g.asImageBitmap() }
+    val cur by rememberUpdatedState(e)
+    val dens = LocalDensity.current
+    val grab = with(dens) { 34.dp.toPx() }
+    Box(Modifier.fillMaxSize().onSizeChanged { box = it }) {
+        if (box.width == 0) return@Box
+        val s = min(box.width.toFloat() / g.width, box.height.toFloat() / g.height)
+        val dw = g.width * s; val dh = g.height * s
+        val ox = (box.width - dw) / 2; val oy = (box.height - dh) / 2
+        Image(img, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        ComposeCanvas(
+            Modifier.fillMaxSize().pointerInput(g) {
+                var mode = 0 // 1..4 esquinas (tl,tr,bl,br), 5 mover
+                var start = cur
+                detectDragGestures(
+                    onDragStart = { pos ->
+                        start = cur
+                        val c = cur
+                        val pts = listOf(
+                            Offset(ox + c.cl * dw, oy + c.ct * dh), Offset(ox + c.cr * dw, oy + c.ct * dh),
+                            Offset(ox + c.cl * dw, oy + c.cb * dh), Offset(ox + c.cr * dw, oy + c.cb * dh),
+                        )
+                        val near = pts.indexOfFirst { (it - pos).getDistance() < grab * 1.6f }
+                        mode = if (near >= 0) near + 1
+                        else if (pos.x in ox + c.cl * dw..ox + c.cr * dw && pos.y in oy + c.ct * dh..oy + c.cb * dh) 5 else 0
+                    },
+                    onDragEnd = { if (mode != 0) onDragEnd(start) },
+                    onDrag = { ch, d ->
+                        ch.consume()
+                        val c = cur; val dx = d.x / dw; val dy = d.y / dh
+                        val minS = 0.06f
+                        var n = c
+                        when (mode) {
+                            5 -> {
+                                val w = c.cr - c.cl; val h = c.cb - c.ct
+                                val l = (c.cl + dx).coerceIn(0f, 1f - w); val t = (c.ct + dy).coerceIn(0f, 1f - h)
+                                n = c.copy(cl = l, ct = t, cr = l + w, cb = t + h)
+                            }
+                            in 1..4 -> {
+                                var l = c.cl; var t = c.ct; var r = c.cr; var b = c.cb
+                                if (mode == 1 || mode == 3) l = (l + dx).coerceIn(0f, r - minS) else r = (r + dx).coerceIn(l + minS, 1f)
+                                if (mode == 1 || mode == 2) t = (t + dy).coerceIn(0f, b - minS) else b = (b + dy).coerceIn(t + minS, 1f)
+                                val ratio = if (c.ratio < 0f) g.width.toFloat() / g.height else c.ratio
+                                if (ratio > 0f) {
+                                    // mantener proporción: el alto sale del ancho
+                                    var hh = (r - l) * g.width / ratio / g.height
+                                    if (mode == 1 || mode == 2) { t = b - hh; if (t < 0f) { t = 0f; hh = b; val ww = hh * g.height * ratio / g.width; if (mode == 1) l = r - ww else r = l + ww } }
+                                    else { b = t + hh; if (b > 1f) { b = 1f; hh = 1f - t; val ww = hh * g.height * ratio / g.width; if (mode == 3) l = r - ww else r = l + ww } }
+                                }
+                                if (l >= 0f && r <= 1f && t >= 0f && b <= 1f && r - l >= minS && b - t >= minS) n = c.copy(cl = l, ct = t, cr = r, cb = b)
+                            }
+                        }
+                        if (n != c) onChange(n)
+                    },
+                )
+            },
+        ) {
+            val l = ox + e.cl * dw; val t = oy + e.ct * dh; val r = ox + e.cr * dw; val b = oy + e.cb * dh
+            val shade = Color.Black.copy(alpha = 0.55f)
+            drawRect(shade, Offset(ox, oy), Size(dw, t - oy))
+            drawRect(shade, Offset(ox, b), Size(dw, oy + dh - b))
+            drawRect(shade, Offset(ox, t), Size(l - ox, b - t))
+            drawRect(shade, Offset(r, t), Size(ox + dw - r, b - t))
+            drawRect(Color.White, Offset(l, t), Size(r - l, b - t), style = Stroke(2f))
+            for (k in 1..2) {
+                drawLine(Color.White.copy(alpha = 0.6f), Offset(l + (r - l) * k / 3, t), Offset(l + (r - l) * k / 3, b), 1f)
+                drawLine(Color.White.copy(alpha = 0.6f), Offset(l, t + (b - t) * k / 3), Offset(r, t + (b - t) * k / 3), 1f)
+            }
+            val L = 26.dp.toPx(); val sw = 5.dp.toPx()
+            for ((x, y) in listOf(l to t, r to t, l to b, r to b)) {
+                val sx = if (x == l) 1 else -1; val sy = if (y == t) 1 else -1
+                drawLine(C.Acc, Offset(x, y), Offset(x + L * sx, y), sw)
+                drawLine(C.Acc, Offset(x, y), Offset(x, y + L * sy), sw)
+            }
+        }
+    }
+}
