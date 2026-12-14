@@ -78,9 +78,7 @@ fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onN
         val n = sp.photos.size
         ConfirmDialog(
             title = "Borrar carpeta",
-            text = "Se borrarán definitivamente las $n fotos y vídeos de \"${sp.common}\" y la carpeta desaparecerá de la galería.
-
-No se podrán recuperar.",
+            text = "Se borrarán definitivamente las $n fotos y vídeos de \"${sp.common}\" y la carpeta desaparecerá de la galería.\n\nNo se podrán recuperar.",
             ok = "Borrar", onDismiss = { toDelete = null },
         ) {
             toDelete = null
