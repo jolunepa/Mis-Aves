@@ -78,12 +78,14 @@ fun HomeScreen(act: MainActivity, state: AppState, onOpen: (String) -> Unit, onN
         val n = sp.photos.size
         ConfirmDialog(
             title = "Borrar carpeta",
-            text = "Se enviarán a la papelera las $n fotos de \"${sp.common}\" y la carpeta desaparecerá de la galería.\n\nPodrás recuperarlas desde la papelera del móvil durante 30 días.",
+            text = "Se borrarán definitivamente las $n fotos y vídeos de \"${sp.common}\" y la carpeta desaparecerá de la galería.
+
+No se podrán recuperar.",
             ok = "Borrar", onDismiss = { toDelete = null },
         ) {
             toDelete = null
             hscope.launch {
-                if (Actions.trashAll(act, sp.photos)) { toast(hctx, "Carpeta \"${sp.common}\" enviada a la papelera"); state.reload() }
+                if (Actions.trashAll(act, sp.photos)) { toast(hctx, "Carpeta \"${sp.common}\" borrada"); state.reload() }
             }
         }
     }

@@ -171,12 +171,12 @@ fun ViewerScreen(act: MainActivity, state: AppState, key: String, start: Int, on
     }
     if (confirmDelete) ConfirmDialog(
         title = "Borrar foto",
-        text = "Se mandará a la papelera del móvil. Podrás recuperarla durante 30 días.",
+        text = "Se borrará definitivamente del móvil. No se podrá recuperar.",
         ok = "Borrar", onDismiss = { confirmDelete = false },
     ) {
         confirmDelete = false
         val p = current
-        scope.launch { if (Actions.trash(act, listOf(p))) { toast(ctx, "Enviada a la papelera"); state.reload() } }
+        scope.launch { if (Actions.trash(act, listOf(p))) { toast(ctx, "Borrada"); state.reload() } }
     }
 }
 

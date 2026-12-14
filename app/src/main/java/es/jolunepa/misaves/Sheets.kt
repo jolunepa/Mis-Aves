@@ -143,7 +143,7 @@ fun PhotoSheet(
             SheetAction(Icons.Outlined.ContentCopy, "Copiar a…") { onDismiss(); onCopy() }
             SheetAction(Icons.Outlined.DriveFileMove, "Mover a…") { onDismiss(); onMove() }
             SheetAction(Icons.Outlined.DriveFileRenameOutline, "Cambiar nombre") { onDismiss(); onRename() }
-            SheetAction(Icons.Outlined.Delete, "Borrar (a la papelera)", color = C.Danger) { onDismiss(); onDelete() }
+            SheetAction(Icons.Outlined.Delete, "Borrar", color = C.Danger) { onDismiss(); onDelete() }
         }
     }
 }

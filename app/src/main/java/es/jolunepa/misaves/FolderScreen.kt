@@ -158,14 +158,14 @@ fun FolderScreen(act: MainActivity, state: AppState, key: String, onBack: () -> 
     if (confirmDelete) {
         ConfirmDialog(
             title = "Borrar ${sel.size} fotos",
-            text = "Se mandarán a la papelera del móvil. Podrás recuperarlas durante 30 días.",
+            text = "Se borrarán definitivamente del móvil. No se podrán recuperar.",
             ok = "Borrar",
             onDismiss = { confirmDelete = false },
         ) {
             confirmDelete = false
             val list = sel
             scope.launch {
-                if (Actions.trash(act, list)) { toast(ctx, "Enviadas a la papelera"); selected = emptySet(); state.reload() }
+                if (Actions.trash(act, list)) { toast(ctx, "Borradas"); selected = emptySet(); state.reload() }
             }
         }
     }

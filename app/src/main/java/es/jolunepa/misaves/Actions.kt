@@ -8,7 +8,7 @@ import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Acciones sobre las fotos: compartir, copiar, mover, renombrar y mandar a la papelera. */
+/** Acciones sobre las fotos: compartir, copiar, mover, renombrar y borrar. */
 object Actions {
     /** Con "Acceso a todos los archivos" se trabaja con los archivos directamente (vale en cualquier carpeta). */
     private fun fileMode(): Boolean = android.os.Environment.isExternalStorageManager()
@@ -150,20 +150,23 @@ object Actions {
         n
     }
 
-    /** Manda las fotos a la papelera del móvil (se pueden recuperar durante 30 días). */
-    /** Manda a la papelera todas las fotos de una carpeta (por tandas, para no saturar al sistema). */
-    suspend fun trashAll(act: MainActivity, photos: List<Photo>): Boolean {
+    /** Borra las fotos/vídeos definitivamente (sin papelera). Por tandas, para no saturar al sistema. */
+    suspend fun trashAll(act: MainActivity, photos: List<Photo>): Boolean = trash(act, photos)
+    suspend fun trash(act: MainActivity, photos: List<Photo>): Boolean {
         if (photos.isEmpty()) return false
+        if (fileMode()) return withContext(Dispatchers.IO) {
+            val gone = ArrayList<String>()
+            for (p in photos) runCatching {
+                val f = fileOf(p)
+                if (f.delete() || !f.exists()) { gone += f.absolutePath; runCatching { act.contentResolver.delete(p.uri, null, null) } }
+            }
+            scan(act, gone)
+            gone.isNotEmpty()
+        }
         for (part in photos.chunked(400)) {
-            val pi = MediaStore.createTrashRequest(act.contentResolver, part.map { it.uri }, true)
+            val pi = MediaStore.createDeleteRequest(act.contentResolver, part.map { it.uri })
             if (!act.askSystem(pi)) return false
         }
         return true
-    }
-
-    suspend fun trash(act: MainActivity, photos: List<Photo>): Boolean {
-        if (photos.isEmpty()) return false
-        val pi = MediaStore.createTrashRequest(act.contentResolver, photos.map { it.uri }, true)
-        return act.askSystem(pi)
     }
 }
