@@ -32,6 +32,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -355,18 +364,20 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
             when {
                 src == null -> CircularProgressIndicator(color = C.Acc)
-                tab == 0 -> (ret ?: geo)?.let { g -> CropView(g, e, onDragEnd = { old -> history.add(old) }) { e = it } }
+                tab == 0 -> (ret ?: geo)?.let { g -> ZoomBox(tab) { CropView(g, e, onDragEnd = { old -> history.add(old) }) { e = it } } }
                 tab == 5 -> (if (showOriginal) geo else ret)?.let { g ->
                     RetouchView(g, eyesMode = retSub == 1, animal = animalEyes, brushDp = brush, pending = pending,
                         onStroke = { pending = pending + it }, onEye = { change(e.copy(eyes = e.eyes + it)) })
                 }
                 else -> (if (showOriginal) src else preview)?.let { b ->
-                    OverlayView(
-                        b, if (showOriginal) Edit() else e, stickerMode = tab == 4, selected = selSticker,
-                        onSelect = { selSticker = it },
-                        onPress = { if (tab == 1 || tab == 2) showOriginal = it },
-                        onStart = { push() },
-                    ) { e = it }
+                    ZoomBox(tab) {
+                        OverlayView(
+                            b, if (showOriginal) Edit() else e, stickerMode = tab == 4, selected = selSticker,
+                            onSelect = { selSticker = it },
+                            onPress = { if (tab == 1 || tab == 2) showOriginal = it },
+                            onStart = { push() },
+                        ) { e = it }
+                    }
                 }
             }
             if (working && tab == 5) CircularProgressIndicator(color = C.Acc, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp))
@@ -884,4 +895,42 @@ private fun CompareChip(onPress: (Boolean) -> Unit) {
             .pointerInput(Unit) { detectTapGestures(onPress = { onPress(true); tryAwaitRelease(); onPress(false) }) }
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) { Text("Comparar", color = C.Text, fontSize = 14.sp) }
+}
+
+
+/**
+ * Pellizcar con dos dedos para ampliar/reducir y desplazar la foto en el editor.
+ * Con un dedo se siguen usando las herramientas (recorte, stickers, comparar…).
+ */
+@Composable
+private fun ZoomBox(resetKey: Any, content: @Composable () -> Unit) {
+    var scale by remember(resetKey) { mutableFloatStateOf(1f) }
+    var off by remember(resetKey) { mutableStateOf(Offset.Zero) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    Box(
+        Modifier.fillMaxSize().clipToBounds().onSizeChanged { size = it }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    while (true) {
+                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                        val pressed = ev.changes.count { it.pressed }
+                        if (pressed == 0) break
+                        if (pressed >= 2) {
+                            val z = ev.calculateZoom(); val pan = ev.calculatePan(); val cen = ev.calculateCentroid(useCurrent = true)
+                            val ns = (scale * z).coerceIn(1f, 8f)
+                            var o = (off - cen) * (ns / scale) + cen + pan
+                            // que la foto no se escape de la pantalla
+                            o = Offset(o.x.coerceIn(size.width * (1 - ns), 0f), o.y.coerceIn(size.height * (1 - ns), 0f))
+                            scale = ns; off = if (ns <= 1.001f) Offset.Zero else o
+                            ev.changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            },
+    ) {
+        Box(Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = off.x, translationY = off.y, transformOrigin = TransformOrigin(0f, 0f))) {
+            content()
+        }
+    }
 }
