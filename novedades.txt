@@ -1,3 +1,4 @@
-- Texto arreglado: ya no se repite al mover los deslizadores y va sin sombra.
-- 17 tipos de letra, paleta de 18 colores, "Más colores…" para elegir cualquier tono y transparencia.
-- Nueva pestaña Stickers: flechas, formas, iconos, aves y bocadillos. Se mueven con el dedo, se giran, se cambian de tamaño, color, grosor y transparencia.
+- Nueva pestaña Retoque:
+  · Borrador mágico: pinta encima de lo que sobra (ramitas, cables, manchas, motas de polvo, personas al fondo) y desaparece.
+  · Ojos rojos: toca cada ojo y se corrige. También quita el brillo de los ojos de los animales.
+  · Con dos dedos amplías la foto para retocar con precisión, y "Comparar" enseña cómo era.

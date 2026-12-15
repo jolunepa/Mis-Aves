@@ -78,11 +78,13 @@ data class Edit(
     val text: String = "", val textSize: Float = 5f, val textColor: Int = 0xFFFFFFFF.toInt(), val textPos: Int = 2,
     val textFont: Int = 0, val textAlpha: Float = 1f,
     val stickers: List<Sticker> = emptyList(),
+    val erase: List<EStroke> = emptyList(),
+    val eyes: List<RedEye> = emptyList(),
 )
 
 val FILTERS = listOf("Ninguno", "Vivo", "Cálido", "Frío", "Blanco y negro", "Sepia", "Mate")
 val POS_NAMES = listOf("Abajo izq.", "Abajo", "Abajo der.", "Arriba izq.", "Arriba", "Arriba der.")
-val TABS = listOf("Recortar", "Ajustes", "Filtros", "Texto", "Stickers")
+val TABS = listOf("Recortar", "Ajustes", "Filtros", "Texto", "Stickers", "Retoque")
 
 object EditOps {
     /** Giros, espejo y enderezado (ampliando lo justo para que no queden esquinas vacías). */
@@ -188,7 +190,7 @@ object EditOps {
 
     /** Todo: geometría, recorte, color y, encima, texto y stickers (siempre sobre una copia nueva). */
     suspend fun all(ctx: Context, src: Bitmap, e: Edit): Bitmap {
-        val b = color(crop(geometry(src, e), e), e)
+        val b = color(crop(Retouch.apply(geometry(src, e), e.erase, e.eyes), e), e)
         if (e.text.isBlank() && e.stickers.isEmpty()) return b
         val out = b.copy(Bitmap.Config.ARGB_8888, true)
         Overlay.draw(ctx, Canvas(out), e, out.width.toFloat(), out.height.toFloat())
@@ -293,6 +295,12 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
     val history = remember { mutableStateListOf<Edit>() }
     var tab by remember { mutableIntStateOf(0) }
     var geo by remember { mutableStateOf<Bitmap?>(null) }       // vista con giros/enderezado (sin recorte)
+    var ret by remember { mutableStateOf<Bitmap?>(null) }       // geo + borrador mágico y ojos
+    var pending by remember { mutableStateOf<List<EStroke>>(emptyList()) }
+    var retSub by remember { mutableIntStateOf(0) }
+    var animalEyes by remember { mutableStateOf(false) }
+    var brush by remember { mutableFloatStateOf(22f) }
+    var working by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<Bitmap?>(null) }   // vista final (recorte + color + texto)
     var showOriginal by remember { mutableStateOf(false) }
     var askSave by remember { mutableStateOf(false) }
@@ -313,8 +321,14 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
         val s = src ?: return@LaunchedEffect
         geo = withContext(Dispatchers.Default) { EditOps.geometry(s, e) }
     }
-    LaunchedEffect(geo, e.copy(text = "", stickers = emptyList(), textSize = 0f, textColor = 0, textPos = 0, textFont = 0, textAlpha = 0f)) {
+    LaunchedEffect(geo, e.erase, e.eyes) {
         val g = geo ?: return@LaunchedEffect
+        working = e.erase.isNotEmpty()
+        ret = withContext(Dispatchers.Default) { Retouch.apply(g, e.erase, e.eyes) }
+        working = false
+    }
+    LaunchedEffect(ret, e.copy(text = "", stickers = emptyList(), textSize = 0f, textColor = 0, textPos = 0, textFont = 0, textAlpha = 0f, erase = emptyList(), eyes = emptyList())) {
+        val g = ret ?: return@LaunchedEffect
         delay(40)
         // la vista previa no lleva texto ni stickers: se dibujan encima en vivo (así nunca se repiten)
         preview = withContext(Dispatchers.Default) { EditOps.color(EditOps.crop(g, e), e) }
@@ -341,7 +355,11 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
             when {
                 src == null -> CircularProgressIndicator(color = C.Acc)
-                tab == 0 -> geo?.let { g -> CropView(g, e, onDragEnd = { old -> history.add(old) }) { e = it } }
+                tab == 0 -> (ret ?: geo)?.let { g -> CropView(g, e, onDragEnd = { old -> history.add(old) }) { e = it } }
+                tab == 5 -> (if (showOriginal) geo else ret)?.let { g ->
+                    RetouchView(g, eyesMode = retSub == 1, animal = animalEyes, brushDp = brush, pending = pending,
+                        onStroke = { pending = pending + it }, onEye = { change(e.copy(eyes = e.eyes + it)) })
+                }
                 else -> (if (showOriginal) src else preview)?.let { b ->
                     OverlayView(
                         b, if (showOriginal) Edit() else e, stickerMode = tab == 4, selected = selSticker,
@@ -351,6 +369,7 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
                     ) { e = it }
                 }
             }
+            if (working && tab == 5) CircularProgressIndicator(color = C.Acc, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp))
             if (saving) Box(Modifier.fillMaxSize().background(C.Bg.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(color = C.Acc); Spacer(Modifier.height(10.dp)); Text("Guardando…", color = C.Text)
@@ -457,6 +476,38 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
                         }
                     }
                 }
+                5 -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Chip("Borrador mágico", retSub == 0) { retSub = 0 }
+                        Chip("Ojos rojos", retSub == 1) { retSub = 1 }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (retSub == 0) {
+                        Text("Pinta encima de lo que quieres quitar y pulsa Borrar. Con dos dedos amplías la foto.", color = C.Text, fontSize = 13.sp)
+                        LabeledSlider("Pincel", brush, 6f..60f, { brush = it }, {})
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Chip("Deshacer trazo", false) { if (pending.isNotEmpty()) pending = pending.dropLast(1) }
+                            Chip(if (pending.isEmpty()) "Borrar" else "Borrar (${pending.size})", pending.isNotEmpty()) {
+                                if (pending.isNotEmpty()) { change(e.copy(erase = e.erase + pending)); pending = emptyList() }
+                            }
+                            CompareChip { showOriginal = it }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("Va mejor con cosas pequeñas o medianas: ramitas, cables, manchas, motas de polvo, personas al fondo.", color = C.Sub, fontSize = 12.sp)
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Chip("Personas (rojo)", !animalEyes) { animalEyes = false }
+                            Chip("Animales (brillo)", animalEyes) { animalEyes = true }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("Toca cada ojo y se corrige solo. Con dos dedos amplías la foto.", color = C.Text, fontSize = 13.sp)
+                        LabeledSlider("Tamaño del círculo", brush, 6f..60f, { brush = it }, {})
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Chip("Quitar el último", false) { if (e.eyes.isNotEmpty()) change(e.copy(eyes = e.eyes.dropLast(1))) }
+                            CompareChip { showOriginal = it }
+                        }
+                    }
+                }
                 else -> {
                     val sel = e.stickers.firstOrNull { it.id == selSticker }
                     fun upd(f: (Sticker) -> Sticker) { if (sel != null) e = e.copy(stickers = e.stickers.map { if (it.id == sel.id) f(it) else it }) }
@@ -489,7 +540,7 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
         Row(Modifier.fillMaxWidth().background(C.Bar).padding(vertical = 6.dp)) {
             TABS.forEachIndexed { i, t ->
                 Column(Modifier.weight(1f).clickable { tab = i }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(t, color = if (tab == i) C.Acc else C.Sub, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium, fontSize = 13.sp, maxLines = 1)
+                    Text(t, color = if (tab == i) C.Acc else C.Sub, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium, fontSize = 12.sp, maxLines = 1)
                     Spacer(Modifier.height(4.dp))
                     Box(Modifier.width(40.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (tab == i) C.Acc else Color.Transparent))
                 }
@@ -822,4 +873,15 @@ private fun OverlayView(
             }
         }
     }
+}
+
+
+/** Botón que, mientras se mantiene pulsado, enseña la foto sin retocar. */
+@Composable
+private fun CompareChip(onPress: (Boolean) -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(99.dp)).background(C.Card2)
+            .pointerInput(Unit) { detectTapGestures(onPress = { onPress(true); tryAwaitRelease(); onPress(false) }) }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) { Text("Comparar", color = C.Text, fontSize = 14.sp) }
 }
