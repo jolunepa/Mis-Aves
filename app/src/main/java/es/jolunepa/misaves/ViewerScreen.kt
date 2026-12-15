@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
@@ -183,13 +184,18 @@ fun ViewerScreen(act: MainActivity, state: AppState, key: String, start: Int, on
 }
 
 @Composable
-fun BottomAction(icon: ImageVector, label: String, tint: androidx.compose.ui.graphics.Color = C.Text, onClick: () -> Unit) {
+fun RowScope.BottomAction(icon: ImageVector, label: String, tint: androidx.compose.ui.graphics.Color = C.Text, onClick: () -> Unit) {
+    // cada botón ocupa lo mismo, así caben todos y el texto no se parte
     Column(
-        Modifier.clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 4.dp),
+        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, label, tint = tint, modifier = Modifier.size(26.dp))
-        Text(label, color = C.Sub, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            label, color = if (tint == C.Text) C.Sub else tint, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+        )
     }
 }
 

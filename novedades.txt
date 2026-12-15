@@ -1,5 +1,1 @@
-- Nuevo: Collage. Dentro de una carpeta selecciona de 2 a 9 fotos y pulsa el botón de collage.
-  · Formatos 1:1, 4:5, 9:16, 16:9, 3:2 y 2:3, y varias plantillas para cada número de fotos.
-  · Separación, esquinas redondeadas y fondo con 18 colores y "Más colores…".
-  · Arrastra o pellizca cada foto para encuadrarla; mantén pulsada una y toca otra para intercambiarlas.
-  · Se guarda como foto nueva en la misma carpeta.
+- Arreglado: los botones de abajo al ver una foto (Favorita, Editar, EXIF, Compartir y Borrar) caben bien y se leen enteros.
