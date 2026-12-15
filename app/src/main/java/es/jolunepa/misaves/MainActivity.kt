@@ -228,6 +228,24 @@ fun Root(act: MainActivity) {
     val scope = rememberCoroutineScope()
     var granted by remember { mutableStateOf(hasReadPermission(ctx)) }
     val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+    // Aviso con el último error (si la app se cerró sola), para poder mandárselo a quien la arregla
+    var crash by remember { mutableStateOf(runCatching { java.io.File(act.filesDir, "ultimo_error.txt").takeIf { it.exists() }?.readText() }.getOrNull()) }
+    crash?.let { txt ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { java.io.File(act.filesDir, "ultimo_error.txt").delete(); crash = null },
+            containerColor = C.Card, titleContentColor = C.Light, textContentColor = C.Text,
+            title = { Text("La app se cerró por un error") },
+            text = { Text("Puedes enviar este informe para que se corrija.\n\n" + txt.take(400), fontSize = 12.sp) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, txt)
+                    runCatching { act.startActivity(android.content.Intent.createChooser(i, "Enviar informe")) }
+                    java.io.File(act.filesDir, "ultimo_error.txt").delete(); crash = null
+                }) { Text("Enviar informe", color = C.Acc) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { java.io.File(act.filesDir, "ultimo_error.txt").delete(); crash = null }) { Text("Cerrar", color = C.Sub) } },
+        )
+    }
     var release by remember { mutableStateOf<Updater.Release?>(null) }
     var checked by remember { mutableStateOf(false) }
     var askExit by remember { mutableStateOf(false) }

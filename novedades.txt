@@ -1,1 +1,2 @@
-- Arreglado: los botones de abajo al ver una foto (Favorita, Editar, EXIF, Compartir y Borrar) caben bien y se leen enteros.
+- Arreglado: la app se cerraba al abrir el Collage.
+- Si la app se cierra por un error, al volver a abrirla te ofrece enviar un informe para poder corregirlo.

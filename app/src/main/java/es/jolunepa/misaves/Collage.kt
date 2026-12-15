@@ -99,7 +99,8 @@ private fun placement(bw: Int, bh: Int, cell: RectF, f: Frame): RectF {
     val s = max(cell.width() / bw, cell.height() / bh) * f.zoom
     val iw = bw * s; val ih = bh * s
     var left = cell.centerX() - f.u * iw; var top = cell.centerY() - f.v * ih
-    left = left.coerceIn(cell.right - iw, cell.left); top = top.coerceIn(cell.bottom - ih, cell.top)
+    // (sin coerceIn: por redondeos el rango podía quedar al revés y cerraba la app)
+    left = max(min(left, cell.left), min(cell.right - iw, cell.left)); top = max(min(top, cell.top), min(cell.bottom - ih, cell.top))
     return RectF(left, top, left + iw, top + ih)
 }
 
@@ -151,18 +152,18 @@ fun CollageScreen(act: MainActivity, state: AppState, photos: List<Photo>, destR
         Box(Modifier.weight(1f).fillMaxWidth().padding(14.dp), contentAlignment = Alignment.Center) {
             var area by remember { mutableStateOf(IntSize.Zero) }
             Box(Modifier.fillMaxSize().onSizeChanged { area = it }, contentAlignment = Alignment.Center) {
-                if (area.width > 0) {
+                if (area.width > 0 && area.height > 0) {
                     val W: Float; val H: Float
                     if (area.width.toFloat() / area.height > ratio) { H = area.height.toFloat(); W = H * ratio } else { W = area.width.toFloat(); H = W / ratio }
                     val dens = LocalDensity.current
-                    Box(Modifier.size(with(dens) { W.toDp() }, with(dens) { H.toDp() }).background(Color(bg))) {
+                    Box(Modifier.size(with(dens) { max(1f, W).toDp() }, with(dens) { max(1f, H).toDp() }).background(Color(bg))) {
                         cells.forEachIndexed { ci, c ->
                             val rc = cellRect(c, W, H, gap * W)
                             val pi = order.getOrElse(ci) { ci }
                             val bmp = thumbs[pi]
                             Box(
                                 Modifier.offset { IntOffset(rc.left.roundToInt(), rc.top.roundToInt()) }
-                                    .size(with(dens) { rc.width().toDp() }, with(dens) { rc.height().toDp() })
+                                    .size(with(dens) { max(1f, rc.width()).toDp() }, with(dens) { max(1f, rc.height()).toDp() })
                                     .pointerInput(ci, swapFrom) {
                                         detectTapGestures(
                                             onTap = {
@@ -201,7 +202,7 @@ fun CollageScreen(act: MainActivity, state: AppState, photos: List<Photo>, destR
                                             val pl = placement(bmp.width, bmp.height, RectF(0f, 0f, size.width, size.height), frames.getOrElse(ci) { Frame() })
                                             drawImage(
                                                 bmp.asImageBitmap(), dstOffset = IntOffset(pl.left.roundToInt(), pl.top.roundToInt()),
-                                                dstSize = androidx.compose.ui.unit.IntSize(pl.width().roundToInt(), pl.height().roundToInt()),
+                                                dstSize = androidx.compose.ui.unit.IntSize(max(1, pl.width().roundToInt()), max(1, pl.height().roundToInt())),
                                             )
                                         } else drawRect(C.Card)
                                     }

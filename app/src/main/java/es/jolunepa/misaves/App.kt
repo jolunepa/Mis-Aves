@@ -47,6 +47,20 @@ class ThumbKeyer : Keyer<Thumb> {
 }
 
 class App : Application(), ImageLoaderFactory {
+    override fun onCreate() {
+        super.onCreate()
+        // Si la app se cierra por un error, se guarda para enseñarlo la próxima vez
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching {
+                java.io.File(filesDir, "ultimo_error.txt").writeText(
+                    "Mi Galería ${BuildConfig.VERSION_NAME} · " + java.util.Date() + "\n" + android.util.Log.getStackTraceString(e).take(6000)
+                )
+            }
+            prev?.uncaughtException(t, e)
+        }
+    }
+
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .components {
             add(ThumbKeyer())
