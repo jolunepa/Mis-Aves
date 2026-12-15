@@ -38,6 +38,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -56,6 +58,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -72,12 +75,14 @@ data class Edit(
     val brightness: Float = 0f, val contrast: Float = 0f, val saturation: Float = 0f,
     val warmth: Float = 0f, val sharp: Float = 0f, val shadows: Float = 0f,
     val filter: String = "Ninguno",
-    val text: String = "", val textSize: Float = 5f, val textColor: Int = 0, val textPos: Int = 5,
+    val text: String = "", val textSize: Float = 5f, val textColor: Int = 0xFFFFFFFF.toInt(), val textPos: Int = 2,
+    val textFont: Int = 0, val textAlpha: Float = 1f,
+    val stickers: List<Sticker> = emptyList(),
 )
 
 val FILTERS = listOf("Ninguno", "Vivo", "Cálido", "Frío", "Blanco y negro", "Sepia", "Mate")
-val TEXT_COLORS = listOf(Color.White, Color.Black, C.Acc, Color(0xFFFFD166))
-val POS_NAMES = listOf("Arriba izq.", "Arriba", "Arriba der.", "Abajo izq.", "Abajo", "Abajo der.")
+val POS_NAMES = listOf("Abajo izq.", "Abajo", "Abajo der.", "Arriba izq.", "Arriba", "Arriba der.")
+val TABS = listOf("Recortar", "Ajustes", "Filtros", "Texto", "Stickers")
 
 object EditOps {
     /** Giros, espejo y enderezado (ampliando lo justo para que no queden esquinas vacías). */
@@ -181,26 +186,14 @@ object EditOps {
         return bmp
     }
 
-    fun text(b: Bitmap, e: Edit): Bitmap {
-        if (e.text.isBlank()) return b
-        val out = if (b.isMutable) b else b.copy(Bitmap.Config.ARGB_8888, true)
-        val c = Canvas(out)
-        val col = TEXT_COLORS[e.textColor]
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.argb((col.alpha * 255).toInt(), (col.red * 255).toInt(), (col.green * 255).toInt(), (col.blue * 255).toInt())
-            textSize = out.width * e.textSize / 100f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setShadowLayer(textSize * 0.08f, 0f, textSize * 0.04f, if (e.textColor == 1) 0x66FFFFFF else 0x99000000.toInt())
-        }
-        val margin = out.width * 0.03f
-        val tw = p.measureText(e.text)
-        val x = when (e.textPos % 3) { 0 -> margin; 1 -> (out.width - tw) / 2; else -> out.width - tw - margin }
-        val y = if (e.textPos < 3) margin - p.ascent() else out.height - margin - p.descent()
-        c.drawText(e.text, x, y, p)
+    /** Todo: geometría, recorte, color y, encima, texto y stickers (siempre sobre una copia nueva). */
+    suspend fun all(ctx: Context, src: Bitmap, e: Edit): Bitmap {
+        val b = color(crop(geometry(src, e), e), e)
+        if (e.text.isBlank() && e.stickers.isEmpty()) return b
+        val out = b.copy(Bitmap.Config.ARGB_8888, true)
+        Overlay.draw(ctx, Canvas(out), e, out.width.toFloat(), out.height.toFloat())
         return out
     }
-
-    suspend fun all(src: Bitmap, e: Edit): Bitmap = text(color(crop(geometry(src, e), e), e), e)
 
     fun decode(ctx: Context, p: Photo, maxSide: Int?): Bitmap =
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, p.uri)) { dec, info, _ ->
@@ -307,6 +300,10 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
     var saving by remember { mutableStateOf(false) }
     var vertical by remember { mutableStateOf(false) }
     var ratioLabel by remember { mutableStateOf("Libre") }
+    var selSticker by remember { mutableStateOf<Long?>(null) }
+    var textSub by remember { mutableIntStateOf(0) }
+    var stickerCat by remember { mutableStateOf("Flechas") }
+    var newColor by remember { mutableIntStateOf(0xFFFFD166.toInt()) }
 
     fun push() { history.add(e); if (history.size > 40) history.removeAt(0) }
     fun change(n: Edit) { push(); e = n }
@@ -316,10 +313,11 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
         val s = src ?: return@LaunchedEffect
         geo = withContext(Dispatchers.Default) { EditOps.geometry(s, e) }
     }
-    LaunchedEffect(geo, e) {
+    LaunchedEffect(geo, e.copy(text = "", stickers = emptyList(), textSize = 0f, textColor = 0, textPos = 0, textFont = 0, textAlpha = 0f)) {
         val g = geo ?: return@LaunchedEffect
         delay(40)
-        preview = withContext(Dispatchers.Default) { EditOps.text(EditOps.color(EditOps.crop(g, e), e), e) }
+        // la vista previa no lleva texto ni stickers: se dibujan encima en vivo (así nunca se repiten)
+        preview = withContext(Dispatchers.Default) { EditOps.color(EditOps.crop(g, e), e) }
     }
 
     val changed = e != Edit()
@@ -329,7 +327,7 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
         // barra superior
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (changed) askDiscard = true else onClose() }) { Icon(Icons.Filled.Close, "Cerrar", tint = C.Text) }
-            Text(listOf("Recortar", "Ajustes", "Filtros", "Texto")[tab], color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(TABS[tab], color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             IconButton(onClick = { if (history.isNotEmpty()) e = history.removeAt(history.lastIndex) }, enabled = history.isNotEmpty()) {
                 Icon(Icons.AutoMirrored.Filled.Undo, "Deshacer", tint = if (history.isNotEmpty()) C.Text else C.Card2)
             }
@@ -344,16 +342,13 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
             when {
                 src == null -> CircularProgressIndicator(color = C.Acc)
                 tab == 0 -> geo?.let { g -> CropView(g, e, onDragEnd = { old -> history.add(old) }) { e = it } }
-                else -> {
-                    val show = if (showOriginal) src else preview
-                    show?.let { b ->
-                        Image(
-                            b.asImageBitmap(), null, contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                                detectTapGestures(onPress = { showOriginal = true; tryAwaitRelease(); showOriginal = false })
-                            },
-                        )
-                    }
+                else -> (if (showOriginal) src else preview)?.let { b ->
+                    OverlayView(
+                        b, if (showOriginal) Edit() else e, stickerMode = tab == 4, selected = selSticker,
+                        onSelect = { selSticker = it },
+                        onPress = { if (tab == 1 || tab == 2) showOriginal = it },
+                        onStart = { push() },
+                    ) { e = it }
                 }
             }
             if (saving) Box(Modifier.fillMaxSize().background(C.Bg.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
@@ -406,7 +401,7 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
                             if (nr.ratio > 0f && nr.ratio != 1f) vertical = !vertical
                         }
                         ToolButton(Icons.Filled.Flip, "Voltear") { change(e.copy(flip = !e.flip)) }
-                        ToolButton(Icons.AutoMirrored.Filled.Undo, "Restablecer") { ratioLabel = "Libre"; vertical = false; change(Edit(filter = e.filter, brightness = e.brightness, contrast = e.contrast, saturation = e.saturation, warmth = e.warmth, sharp = e.sharp, shadows = e.shadows, text = e.text, textSize = e.textSize, textColor = e.textColor, textPos = e.textPos)) }
+                        ToolButton(Icons.AutoMirrored.Filled.Undo, "Restablecer") { ratioLabel = "Libre"; vertical = false; change(e.copy(rot = 0, flip = false, straighten = 0f, cl = 0f, ct = 0f, cr = 1f, cb = 1f, ratio = 0f)) }
                     }
                 }
                 1 -> {
@@ -438,24 +433,52 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
                     Spacer(Modifier.height(8.dp))
                     Text("Mantén pulsada la foto para ver la original", color = C.Sub, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
                 }
-                else -> {
+                3 -> {
                     FieldBox(e.text, { e = e.copy(text = it) }, "Escribe un texto o tu firma")
                     Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip("Mi firma", false) { change(e.copy(text = "Jose A. Gómez Vázquez · www.jolunepa.es")) }
-                        TEXT_COLORS.forEachIndexed { i, c ->
-                            Box(
-                                Modifier.size(34.dp).clip(CircleShape).background(c)
-                                    .border(3.dp, if (e.textColor == i) C.Acc else C.Card2, CircleShape).clickable { change(e.copy(textColor = i)) },
-                            )
+                        Chip("Borrar texto", false) { change(e.copy(text = "")) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Letra", "Color", "Tamaño", "Posición").forEachIndexed { i, t -> Chip(t, textSub == i) { textSub = i } }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    when (textSub) {
+                        0 -> FontGrid(e.textFont) { change(e.copy(textFont = it)) }
+                        1 -> {
+                            ColorPalette(e.textColor) { change(e.copy(textColor = it)) }
+                            LabeledSlider("Transparencia", 1f - e.textAlpha, 0f..0.9f, { e = e.copy(textAlpha = 1f - it) }, { push() })
+                        }
+                        2 -> LabeledSlider("Tamaño", e.textSize, 2f..14f, { e = e.copy(textSize = it) }, { push() })
+                        else -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            POS_NAMES.forEachIndexed { i, n -> Chip(n, e.textPos == i) { change(e.copy(textPos = i)) } }
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Tamaño", color = C.Text, fontSize = 14.sp, modifier = Modifier.width(70.dp))
-                        Slider(value = e.textSize, onValueChange = { e = e.copy(textSize = it) }, valueRange = 2f..12f, colors = sliderColors(), modifier = Modifier.weight(1f))
-                    }
+                }
+                else -> {
+                    val sel = e.stickers.firstOrNull { it.id == selSticker }
+                    fun upd(f: (Sticker) -> Sticker) { if (sel != null) e = e.copy(stickers = e.stickers.map { if (it.id == sel.id) f(it) else it }) }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        POS_NAMES.forEachIndexed { i, n -> Chip(n, e.textPos == i) { change(e.copy(textPos = i)) } }
+                        STICKER_CATS.keys.forEach { k -> Chip(k, stickerCat == k) { stickerCat = k } }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    StickerGrid(STICKER_CATS[stickerCat] ?: emptyList()) { kind ->
+                        val st = Sticker(System.nanoTime(), kind, color = sel?.color ?: newColor, text = if (kind == "b:") "Texto" else "")
+                        change(e.copy(stickers = e.stickers + st)); selSticker = st.id
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (sel == null) Text("Toca un sticker para ponerlo en la foto. Toca uno de la foto para cambiarlo.", color = C.Sub, fontSize = 12.sp)
+                    else {
+                        if (sel.kind == "b:") {
+                            FieldBox(sel.text, { t -> upd { it.copy(text = t) } }, "Texto del bocadillo")
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        ColorPalette(sel.color) { c -> push(); newColor = c; upd { it.copy(color = c) } }
+                        LabeledSlider("Grosor", sel.stroke, 0.4f..3f, { v -> upd { it.copy(stroke = v) } }, { push() })
+                        LabeledSlider("Transparencia", 1f - sel.alpha, 0f..0.9f, { v -> upd { it.copy(alpha = 1f - v) } }, { push() })
+                        Chip("Quitar este sticker", false) { change(e.copy(stickers = e.stickers.filter { it.id != sel.id })); selSticker = null }
                     }
                 }
             }
@@ -464,9 +487,9 @@ fun EditorScreen(act: MainActivity, state: AppState, p: Photo, onClose: () -> Un
 
         // pestañas
         Row(Modifier.fillMaxWidth().background(C.Bar).padding(vertical = 6.dp)) {
-            listOf("Recortar", "Ajustes", "Filtros", "Texto").forEachIndexed { i, t ->
+            TABS.forEachIndexed { i, t ->
                 Column(Modifier.weight(1f).clickable { tab = i }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(t, color = if (tab == i) C.Acc else C.Sub, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp)
+                    Text(t, color = if (tab == i) C.Acc else C.Sub, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium, fontSize = 13.sp, maxLines = 1)
                     Spacer(Modifier.height(4.dp))
                     Box(Modifier.width(40.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (tab == i) C.Acc else Color.Transparent))
                 }
@@ -504,7 +527,7 @@ private fun doSave(
             runCatching {
                 // se edita la foto a tamaño completo
                 val full = withContext(Dispatchers.IO) { EditOps.decode(act, p, null) }
-                val res = EditOps.all(full, e)
+                val res = EditOps.all(act, full, e)
                 EditOps.save(act, p, res, replace)
             }.getOrElse { "No se ha podido guardar (¿foto demasiado grande?)" }
         }
@@ -625,6 +648,177 @@ private fun CropView(g: Bitmap, e: Edit, onDragEnd: (Edit) -> Unit, onChange: (E
                 val sx = if (x == l) 1 else -1; val sy = if (y == t) 1 else -1
                 drawLine(C.Acc, Offset(x, y), Offset(x + L * sx, y), sw)
                 drawLine(C.Acc, Offset(x, y), Offset(x, y + L * sy), sw)
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun LabeledSlider(name: String, v: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, onStart: () -> Unit) {
+    var started by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(name, color = C.Text, fontSize = 14.sp, modifier = Modifier.width(110.dp))
+        Slider(
+            value = v, onValueChange = { if (!started) { started = true; onStart() }; onChange(it) },
+            onValueChangeFinished = { started = false }, valueRange = range, colors = sliderColors(), modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** Rejilla de tipos de letra con "Aa" escrito en cada una. */
+@Composable
+private fun FontGrid(selected: Int, onPick: (Int) -> Unit) {
+    val ctx = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Fonts.list.indices.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { i ->
+                    val on = i == selected
+                    val fam = remember(i) { androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Typeface(Fonts.get(ctx, i))) }
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) C.Card2 else C.Card)
+                            .border(if (on) 2.dp else 0.dp, if (on) C.Acc else Color.Transparent, RoundedCornerShape(12.dp))
+                            .clickable { onPick(i) }.padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("Aa", fontFamily = fam, fontSize = 24.sp, color = if (on) C.Acc else C.Text, maxLines = 1)
+                        Text(Fonts.list[i].name, fontSize = 11.sp, color = if (on) C.Light else C.Sub, maxLines = 1)
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Rejilla de stickers de una categoría. */
+@Composable
+private fun StickerGrid(kinds: List<String>, onPick: (String) -> Unit) {
+    val ctx = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        kinds.chunked(5).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { k ->
+                    Box(
+                        Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(12.dp)).background(C.Card).clickable { onPick(k) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ComposeCanvas(Modifier.size(48.dp)) {
+                            drawIntoCanvas { cv ->
+                                val st = Sticker(0, k, x = 0.5f, y = 0.5f, size = if (k.startsWith("b:")) 0.62f else 0.78f, color = 0xFFE6F1FB.toInt(), text = "Aa")
+                                Overlay.drawSticker(ctx, cv.nativeCanvas, st, size.width, size.height)
+                            }
+                        }
+                    }
+                }
+                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Foto con el texto y los stickers dibujados encima; en modo stickers se pueden tocar, mover, girar y cambiar de tamaño. */
+@Composable
+private fun OverlayView(
+    b: Bitmap, e: Edit, stickerMode: Boolean, selected: Long?,
+    onSelect: (Long?) -> Unit, onPress: (Boolean) -> Unit, onStart: () -> Unit, onChange: (Edit) -> Unit,
+) {
+    val ctx = LocalContext.current
+    var box by remember { mutableStateOf(IntSize.Zero) }
+    val img = remember(b) { b.asImageBitmap() }
+    val cur by rememberUpdatedState(e)
+    val sel by rememberUpdatedState(selected)
+    val dens = LocalDensity.current
+    val hr = with(dens) { 16.dp.toPx() }
+    Box(Modifier.fillMaxSize().onSizeChanged { box = it }) {
+        if (box.width == 0) return@Box
+        val sc = min(box.width.toFloat() / b.width, box.height.toFloat() / b.height)
+        val dw = b.width * sc; val dh = b.height * sc
+        val ox = (box.width - dw) / 2; val oy = (box.height - dh) / 2
+        fun center(s: Sticker) = Offset(ox + s.x * dw, oy + s.y * dh)
+        fun half(s: Sticker) = s.size * dw / 2
+        Image(img, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        ComposeCanvas(
+            Modifier.fillMaxSize()
+                .pointerInput(stickerMode) {
+                    detectTapGestures(
+                        onPress = { if (!stickerMode) { onPress(true); tryAwaitRelease(); onPress(false) } },
+                        onTap = { pos ->
+                            if (!stickerMode) return@detectTapGestures
+                            val s = cur.stickers.firstOrNull { it.id == sel }
+                            if (s != null) {
+                                val c = center(s); val h = half(s)
+                                if ((pos - Offset(c.x - h, c.y - h)).getDistance() < hr * 1.6f) {
+                                    onStart(); onChange(cur.copy(stickers = cur.stickers.filter { it.id != s.id })); onSelect(null); return@detectTapGestures
+                                }
+                            }
+                            val hit = cur.stickers.lastOrNull { (pos - center(it)).getDistance() < half(it) * 1.1f + hr }
+                            onSelect(hit?.id)
+                        },
+                    )
+                }
+                .pointerInput(stickerMode) {
+                    if (!stickerMode) return@pointerInput
+                    var mode = 0; var id = 0L
+                    var startDist = 1f; var startSize = 0f; var startAng = 0f; var startRot = 0f
+                    detectDragGestures(
+                        onDragStart = { pos ->
+                            mode = 0
+                            val s = cur.stickers.firstOrNull { it.id == sel }
+                            if (s != null) {
+                                val c = center(s); val h = half(s)
+                                when {
+                                    (pos - Offset(c.x + h, c.y + h)).getDistance() < hr * 1.8f -> mode = 2
+                                    (pos - Offset(c.x + h, c.y - h)).getDistance() < hr * 1.8f -> mode = 3
+                                }
+                                if (mode != 0) {
+                                    id = s.id; startDist = max(1f, (pos - c).getDistance()); startSize = s.size
+                                    startAng = atan2(pos.y - c.y, pos.x - c.x); startRot = s.rot
+                                }
+                            }
+                            if (mode == 0) {
+                                val hit = cur.stickers.lastOrNull { (pos - center(it)).getDistance() < half(it) * 1.1f + hr }
+                                if (hit != null) { mode = 1; id = hit.id; onSelect(hit.id) }
+                            }
+                            if (mode != 0) onStart()
+                        },
+                        onDrag = { ch, d ->
+                            if (mode == 0) return@detectDragGestures
+                            ch.consume()
+                            val s = cur.stickers.firstOrNull { it.id == id } ?: return@detectDragGestures
+                            val c = center(s)
+                            val n = when (mode) {
+                                1 -> s.copy(x = (s.x + d.x / dw).coerceIn(0f, 1f), y = (s.y + d.y / dh).coerceIn(0f, 1f))
+                                2 -> s.copy(size = (startSize * (ch.position - c).getDistance() / startDist).coerceIn(0.04f, 1.5f))
+                                else -> s.copy(rot = startRot + Math.toDegrees((atan2(ch.position.y - c.y, ch.position.x - c.x) - startAng).toDouble()).toFloat())
+                            }
+                            onChange(cur.copy(stickers = cur.stickers.map { if (it.id == id) n else it }))
+                        },
+                    )
+                },
+        ) {
+            drawIntoCanvas { cv ->
+                val nc = cv.nativeCanvas
+                nc.save(); nc.translate(ox, oy); nc.clipRect(0f, 0f, dw, dh)
+                Overlay.draw(ctx, nc, e, dw, dh)
+                nc.restore()
+            }
+            if (stickerMode) e.stickers.firstOrNull { it.id == selected }?.let { s ->
+                val c = center(s); val h = half(s)
+                drawRect(Color.White, Offset(c.x - h, c.y - h), Size(2 * h, 2 * h),
+                    style = Stroke(2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(14f, 10f))))
+                // quitar
+                drawCircle(C.Danger, hr, Offset(c.x - h, c.y - h))
+                val k = hr * 0.45f
+                drawLine(Color.White, Offset(c.x - h - k, c.y - h - k), Offset(c.x - h + k, c.y - h + k), 3.dp.toPx())
+                drawLine(Color.White, Offset(c.x - h - k, c.y - h + k), Offset(c.x - h + k, c.y - h - k), 3.dp.toPx())
+                // girar
+                drawCircle(C.Acc, hr, Offset(c.x + h, c.y - h))
+                drawArc(C.Bg, 30f, 270f, false, Offset(c.x + h - k, c.y - h - k), Size(2 * k, 2 * k), style = Stroke(2.5f.dp.toPx()))
+                // tamaño
+                drawCircle(C.Acc, hr, Offset(c.x + h, c.y + h))
+                drawLine(C.Bg, Offset(c.x + h - k, c.y + h - k), Offset(c.x + h + k, c.y + h + k), 3.dp.toPx())
             }
         }
     }
