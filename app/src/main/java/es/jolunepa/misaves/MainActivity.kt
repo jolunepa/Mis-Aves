@@ -62,6 +62,8 @@ sealed class Screen {
     data class Pick(val destRel: String, val name: String) : Screen()
     /** Editor de una foto */
     data class Edit(val photoId: Long) : Screen()
+    /** Collage con varias fotos */
+    data class Collage(val ids: List<Long>, val destRel: String) : Screen()
 }
 
 class AppState(private val ctx: Context) {
@@ -286,7 +288,13 @@ fun Root(act: MainActivity) {
                         act = act, state = state, key = s.key,
                         onBack = { stack.removeAt(stack.lastIndex) },
                         onOpenPhoto = { i -> stack.add(Screen.Viewer(s.key, i)) },
+                        onCollage = { ids, rel -> stack.add(Screen.Collage(ids, rel)) },
                     )
+                    is Screen.Collage -> {
+                        val ps = s.ids.mapNotNull { state.photoById(it) }
+                        if (ps.size < 2) LaunchedEffect(Unit) { stack.removeAt(stack.lastIndex) }
+                        else CollageScreen(act, state, ps, s.destRel) { stack.removeAt(stack.lastIndex) }
+                    }
                     is Screen.Pick -> PickScreen(
                         act = act, state = state, destRel = s.destRel, name = s.name,
                         onBack = { stack.removeAt(stack.lastIndex) },
@@ -302,7 +310,7 @@ fun Root(act: MainActivity) {
                         else EditorScreen(act, state, ph) { stack.removeAt(stack.lastIndex) }
                     }
                 }
-                BackHandler(enabled = stack.size > 1 && stack.last() !is Screen.Edit) { stack.removeAt(stack.lastIndex) }
+                BackHandler(enabled = stack.size > 1 && stack.last() !is Screen.Edit && stack.last() !is Screen.Collage) { stack.removeAt(stack.lastIndex) }
                 BackHandler(enabled = stack.size == 1) { askExit = true }
             }
         }

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.SelectAll
@@ -57,7 +58,7 @@ fun Modifier.pinchColumns(onBigger: () -> Unit, onSmaller: () -> Unit): Modifier
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FolderScreen(act: MainActivity, state: AppState, key: String, onBack: () -> Unit, onOpenPhoto: (Int) -> Unit) {
+fun FolderScreen(act: MainActivity, state: AppState, key: String, onBack: () -> Unit, onOpenPhoto: (Int) -> Unit, onCollage: (List<Long>, String) -> Unit = { _, _ -> }) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val photos = remember(state.species, state.phoneFolders, state.favs, key, state.photoSort) { state.photosFor(key) }
@@ -80,6 +81,10 @@ fun FolderScreen(act: MainActivity, state: AppState, key: String, onBack: () -> 
                 Text("${selected.size}", color = C.Light, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 IconButton(onClick = { selected = if (selected.size == photos.size) emptySet() else photos.map { it.id }.toSet() }) {
                     Icon(Icons.Outlined.SelectAll, "Seleccionar todas", tint = C.Text)
+                }
+                val forCollage = selected.toList().mapNotNull { id -> photos.firstOrNull { it.id == id } }.filter { !it.isVideo }
+                if (forCollage.size in 2..9) IconButton(onClick = { onCollage(forCollage.map { it.id }, forCollage.first().relPath) }) {
+                    Icon(Icons.Outlined.Dashboard, "Collage", tint = C.Acc)
                 }
                 IconButton(onClick = { Actions.share(ctx, sel) }) { Icon(Icons.Outlined.Share, "Compartir", tint = C.Text) }
                 IconButton(onClick = { dest = DestMode.COPY }) { Icon(Icons.Outlined.ContentCopy, "Copiar", tint = C.Text) }

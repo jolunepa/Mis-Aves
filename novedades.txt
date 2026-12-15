@@ -1,1 +1,5 @@
-- En el editor puedes ampliar, reducir y desplazar la foto pellizcando con dos dedos (con un dedo sigues usando las herramientas).
+- Nuevo: Collage. Dentro de una carpeta selecciona de 2 a 9 fotos y pulsa el botón de collage.
+  · Formatos 1:1, 4:5, 9:16, 16:9, 3:2 y 2:3, y varias plantillas para cada número de fotos.
+  · Separación, esquinas redondeadas y fondo con 18 colores y "Más colores…".
+  · Arrastra o pellizca cada foto para encuadrarla; mantén pulsada una y toca otra para intercambiarlas.
+  · Se guarda como foto nueva en la misma carpeta.
