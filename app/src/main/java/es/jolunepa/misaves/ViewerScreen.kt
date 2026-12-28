@@ -228,14 +228,27 @@ fun VideoPage(p: Photo, active: Boolean, barsShown: Boolean, onControls: (Boolea
         return
     }
     val player = remember(p.id) {
-        androidx.media3.exoplayer.ExoPlayer.Builder(ctx).build().apply {
+        // si el descodificador principal del móvil no puede, se prueba con otro
+        val rf = androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true)
+        androidx.media3.exoplayer.ExoPlayer.Builder(ctx, rf).build().apply {
             setMediaItem(androidx.media3.common.MediaItem.fromUri(p.uri)); prepare(); playWhenReady = true
         }
     }
     var failed by remember(p.id) { mutableStateOf(false) }
+    var why by remember(p.id) { mutableStateOf("") }
+    var triedFile by remember(p.id) { mutableStateOf(false) }
     DisposableEffect(player) {
         val l = object : androidx.media3.common.Player.Listener {
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) { failed = true }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // segundo intento: abrir el archivo directamente (con "Acceso a todos los archivos")
+                val f = java.io.File(Repo.ext, "${p.relPath}/${p.name}")
+                if (!triedFile && android.os.Environment.isExternalStorageManager() && f.canRead()) {
+                    triedFile = true
+                    player.setMediaItem(androidx.media3.common.MediaItem.fromUri(android.net.Uri.fromFile(f))); player.prepare(); player.play()
+                    return
+                }
+                why = error.errorCodeName; failed = true
+            }
         }
         player.addListener(l)
         onDispose { player.removeListener(l); player.release() }
@@ -246,6 +259,7 @@ fun VideoPage(p: Photo, active: Boolean, barsShown: Boolean, onControls: (Boolea
             coil.compose.AsyncImage(Thumb(p.uri, 720), p.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxWidth().height(220.dp))
             Spacer(Modifier.height(16.dp))
             Text("Este vídeo (${p.name.substringAfterLast('.', "?").uppercase()}) no se puede reproducir aquí.", color = C.Text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (why.isNotEmpty()) Text("Motivo: $why", color = C.Sub, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Spacer(Modifier.height(12.dp))
             BigButton("Abrir con otra app", { openWith(ctx, p) })
         }
