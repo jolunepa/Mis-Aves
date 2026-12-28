@@ -21,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -217,6 +218,12 @@ fun PickScreen(act: MainActivity, state: AppState, destRel: String, name: String
 /** Triángulo de "play" y duración sobre la miniatura de un vídeo */
 @Composable
 fun BoxScope.VideoBadge(p: Photo) {
+    if (p.isPdf) {
+        Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(6.dp)).background(C.Danger).padding(horizontal = 6.dp, vertical = 1.dp)) {
+            Text("PDF", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        return
+    }
     if (!p.isVideo) return
     Row(
         Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(6.dp)).background(C.Bg.copy(alpha = 0.7f)).padding(horizontal = 5.dp, vertical = 1.dp),

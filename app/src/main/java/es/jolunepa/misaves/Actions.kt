@@ -36,8 +36,9 @@ object Actions {
         val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).apply { putExtra(Intent.EXTRA_STREAM, uris[0]) }
         else Intent(Intent.ACTION_SEND_MULTIPLE).apply { putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris) }
         i.type = when {
+            photos.all { it.isPdf } -> "application/pdf"
             photos.all { it.isVideo } -> "video/*"
-            photos.none { it.isVideo } -> "image/*"
+            photos.none { it.isVideo || it.isPdf } -> "image/*"
             else -> "*/*"
         }
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

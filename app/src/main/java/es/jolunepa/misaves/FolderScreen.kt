@@ -82,7 +82,7 @@ fun FolderScreen(act: MainActivity, state: AppState, key: String, onBack: () -> 
                 IconButton(onClick = { selected = if (selected.size == photos.size) emptySet() else photos.map { it.id }.toSet() }) {
                     Icon(Icons.Outlined.SelectAll, "Seleccionar todas", tint = C.Text)
                 }
-                val forCollage = selected.toList().mapNotNull { id -> photos.firstOrNull { it.id == id } }.filter { !it.isVideo }
+                val forCollage = selected.toList().mapNotNull { id -> photos.firstOrNull { it.id == id } }.filter { !it.isVideo && !it.isPdf }
                 if (forCollage.size in 2..9) IconButton(onClick = { onCollage(forCollage.map { it.id }, forCollage.first().relPath) }) {
                     Icon(Icons.Outlined.Dashboard, "Collage", tint = C.Acc)
                 }

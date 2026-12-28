@@ -24,7 +24,8 @@ class ThumbFetcher(private val data: Thumb, private val ctx: Context) : Fetcher 
     override suspend fun fetch(): FetchResult {
         // Se decodifica la foto original al tamaño exacto de la casilla (nítida),
         // en vez de usar la miniatura comprimida que guarda Android.
-        val bmp = if (data.uri.toString().contains("/video/")) ctx.contentResolver.loadThumbnail(data.uri, Size(data.px, data.px), null)
+        val bmp = if (data.uri.toString().contains("/file/")) pdfPage(ctx, data.uri, 0, data.px)
+        else if (data.uri.toString().contains("/video/")) ctx.contentResolver.loadThumbnail(data.uri, Size(data.px, data.px), null)
         else try {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, data.uri)) { dec, info, _ ->
                 val w = info.size.width; val h = info.size.height
@@ -69,4 +70,20 @@ class App : Application(), ImageLoaderFactory {
         .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.30).build() }
         .crossfade(false)
         .build()
+}
+
+
+/** Dibuja una página de un PDF a un ancho dado (fondo blanco). */
+fun pdfPage(ctx: Context, uri: android.net.Uri, page: Int, width: Int): android.graphics.Bitmap {
+    ctx.contentResolver.openFileDescriptor(uri, "r")!!.use { fd ->
+        android.graphics.pdf.PdfRenderer(fd).use { r ->
+            r.openPage(page.coerceIn(0, r.pageCount - 1)).use { pg ->
+                val w = width.coerceAtLeast(64); val h = (w.toFloat() * pg.height / pg.width).toInt().coerceAtLeast(1)
+                val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                b.eraseColor(android.graphics.Color.WHITE)
+                pg.render(b, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                return b
+            }
+        }
+    }
 }

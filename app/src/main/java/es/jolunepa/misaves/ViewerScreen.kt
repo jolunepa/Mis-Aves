@@ -25,6 +25,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import kotlinx.coroutines.sync.withLock
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,6 +95,10 @@ fun ViewerScreen(act: MainActivity, state: AppState, key: String, start: Int, on
                 VideoPage(p, active = pager.currentPage == page, barsShown = showUi) { showUi = it }
                 return@HorizontalPager
             }
+            if (p.isPdf) {
+                PdfPage(p, barsShown = showUi) { showUi = !showUi }
+                return@HorizontalPager
+            }
             ZoomableAsyncImage(
                 model = p.uri,
                 contentDescription = p.name,
@@ -139,7 +151,7 @@ fun ViewerScreen(act: MainActivity, state: AppState, key: String, start: Int, on
             ) {
                 val fav = state.isFav(current)
                 BottomAction(if (fav) Icons.Filled.Star else Icons.Outlined.StarBorder, "Favorita") { state.toggleFav(current) }
-                if (!current.isVideo) BottomAction(Icons.Outlined.Edit, "Editar", tint = C.Acc) { onEdit(current) }
+                if (!current.isVideo && !current.isPdf) BottomAction(Icons.Outlined.Edit, "Editar", tint = C.Acc) { onEdit(current) }
                 BottomAction(Icons.Outlined.Info, "EXIF") { sheet = true }
                 BottomAction(Icons.Outlined.Share, "Compartir") { Actions.share(ctx, listOf(current)) }
                 BottomAction(Icons.Outlined.Delete, "Borrar", tint = C.Danger) { confirmDelete = true }
@@ -217,7 +229,25 @@ fun VideoPage(p: Photo, active: Boolean, barsShown: Boolean, onControls: (Boolea
             setMediaItem(androidx.media3.common.MediaItem.fromUri(p.uri)); prepare(); playWhenReady = true
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+    var failed by remember(p.id) { mutableStateOf(false) }
+    DisposableEffect(player) {
+        val l = object : androidx.media3.common.Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) { failed = true }
+        }
+        player.addListener(l)
+        onDispose { player.removeListener(l); player.release() }
+    }
+    if (failed) {
+        // formato que el reproductor de la app no sabe abrir: se ofrece otra app del móvil
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            coil.compose.AsyncImage(Thumb(p.uri, 720), p.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxWidth().height(220.dp))
+            Spacer(Modifier.height(16.dp))
+            Text("Este vídeo (${p.name.substringAfterLast('.', "?").uppercase()}) no se puede reproducir aquí.", color = C.Text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            BigButton("Abrir con otra app", { openWith(ctx, p) })
+        }
+        return
+    }
     var pv by remember { mutableStateOf<androidx.media3.ui.PlayerView?>(null) }
     androidx.compose.ui.viewinterop.AndroidView(
         factory = { c ->
@@ -244,4 +274,88 @@ fun VideoPage(p: Photo, active: Boolean, barsShown: Boolean, onControls: (Boolea
 class SwipePlayerView(c: android.content.Context) : androidx.media3.ui.PlayerView(c) {
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean = false
+}
+
+
+/** Abre el archivo con otra app del móvil (reproductor, lector de PDF…). */
+fun openWith(ctx: android.content.Context, p: Photo) {
+    val i = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(p.uri, p.mime)
+        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { ctx.startActivity(android.content.Intent.createChooser(i, "Abrir con")) }
+}
+
+/** Lector de PDF: páginas una debajo de otra; dos dedos para ampliar. */
+@Composable
+fun PdfPage(p: Photo, barsShown: Boolean, onTap: () -> Unit) {
+    val ctx = LocalContext.current
+    val width = (ctx.resources.displayMetrics.widthPixels * 1.6f).toInt()
+    var count by remember(p.id) { mutableIntStateOf(-1) }
+    LaunchedEffect(p.id) {
+        count = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { ctx.contentResolver.openFileDescriptor(p.uri, "r")!!.use { fd -> android.graphics.pdf.PdfRenderer(fd).use { it.pageCount } } }.getOrDefault(0)
+        }
+    }
+    Box(Modifier.fillMaxSize().padding(top = if (barsShown) 64.dp else 0.dp)) {
+        when {
+            count < 0 -> CircularProgressIndicator(color = C.Acc, modifier = Modifier.align(Alignment.Center))
+            count == 0 -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("No se puede abrir este PDF.", color = C.Text)
+                Spacer(Modifier.height(12.dp)); BigButton("Abrir con otra app", { openWith(ctx, p) })
+            }
+            else -> PinchBox(p.id, onTap) {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 90.dp),
+                ) {
+                    items(count) { i ->
+                        var bmp by remember(p.id, i) { mutableStateOf<android.graphics.Bitmap?>(null) }
+                        LaunchedEffect(p.id, i) {
+                            bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                PdfLock.mutex.withLock { runCatching { pdfPage(ctx, p.uri, i, width) }.getOrNull() }
+                            }
+                        }
+                        val b = bmp
+                        if (b == null) Box(Modifier.fillMaxWidth().aspectRatio(0.707f).background(C.Card))
+                        else androidx.compose.foundation.Image(b.asImageBitmap(), "Página ${i + 1}", modifier = Modifier.fillMaxWidth().aspectRatio(b.width.toFloat() / b.height))
+                        Text("${i + 1} / $count", color = C.Sub, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
+}
+
+object PdfLock { val mutex = kotlinx.coroutines.sync.Mutex() }
+
+/** Dos dedos amplían y desplazan; un dedo sigue desplazando la lista; un toque muestra/oculta las barras. */
+@Composable
+fun PinchBox(key: Any, onTap: () -> Unit, content: @Composable () -> Unit) {
+    var scale by remember(key) { mutableFloatStateOf(1f) }
+    var off by remember(key) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    Box(
+        Modifier.fillMaxSize().clipToBounds().onSizeChanged { size = it }
+            .pointerInput(key) { detectTapGestures(onTap = { onTap() }) }
+            .pointerInput(key) {
+                androidx.compose.foundation.gestures.awaitEachGesture {
+                    androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    while (true) {
+                        val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        val pressed = ev.changes.count { it.pressed }
+                        if (pressed == 0) break
+                        if (pressed >= 2) {
+                            val z = ev.calculateZoom(); val pan = ev.calculatePan(); val cen = ev.calculateCentroid(useCurrent = true)
+                            val ns = (scale * z).coerceIn(1f, 5f)
+                            var o = (off - cen) * (ns / scale) + cen + pan
+                            o = androidx.compose.ui.geometry.Offset(o.x.coerceIn(size.width * (1 - ns), 0f), o.y.coerceIn(size.height * (1 - ns), 0f))
+                            scale = ns; off = if (ns <= 1.001f) androidx.compose.ui.geometry.Offset.Zero else o
+                            ev.changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            },
+    ) {
+        Box(Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = off.x, translationY = off.y,
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f))) { content() }
+    }
 }

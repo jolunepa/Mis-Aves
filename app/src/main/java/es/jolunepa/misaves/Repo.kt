@@ -23,6 +23,7 @@ data class Photo(
     val duration: Long = 0,
 ) {
     val isVideo: Boolean get() = mime.startsWith("video")
+    val isPdf: Boolean get() = mime == "application/pdf"
 }
 
 /** "1:05" o "1:02:03" */
@@ -126,10 +127,18 @@ object Repo {
     private val collection: Uri get() = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
     private fun query(ctx: Context, selection: String?, args: Array<String>?): List<Photo> =
-        queryOne(ctx, false, selection, args) + queryOne(ctx, true, selection, args)
+        queryOne(ctx, false, selection, args) + queryOne(ctx, true, selection, args) + queryPdf(ctx, selection, args)
+
+    /** PDF: Android solo deja verlos con "Acceso a todos los archivos". */
+    private fun queryPdf(ctx: Context, selection: String?, args: Array<String>?): List<Photo> {
+        if (!android.os.Environment.isExternalStorageManager()) return emptyList()
+        val sel = (if (selection != null) "($selection) AND " else "") + MediaStore.MediaColumns.MIME_TYPE + "=?"
+        val a = (args ?: emptyArray()) + "application/pdf"
+        return queryOne(ctx, false, sel, a, pdf = true)
+    }
 
     /** Fotos (video = false) o vídeos (video = true) */
-    private fun queryOne(ctx: Context, video: Boolean, selection: String?, args: Array<String>?): List<Photo> {
+    private fun queryOne(ctx: Context, video: Boolean, selection: String?, args: Array<String>?, pdf: Boolean = false): List<Photo> {
         val proj = arrayOf(
             MediaStore.MediaColumns._ID,
             MediaStore.MediaColumns.DISPLAY_NAME,
@@ -144,7 +153,11 @@ object Repo {
             MediaStore.MediaColumns.DATE_ADDED,
             MediaStore.MediaColumns.DURATION,
         )
-        val coll = if (video) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) else collection
+        val coll = when {
+            pdf -> MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            video -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            else -> collection
+        }
         val out = ArrayList<Photo>()
         runCatching {
             ctx.contentResolver.query(coll, proj, selection, args, null)?.use { c ->
@@ -156,7 +169,11 @@ object Repo {
                     out += Photo(
                         id = id,
                         uri = ContentUris.withAppendedId(
-                            if (video) MediaStore.Video.Media.getContentUri(vol) else MediaStore.Images.Media.getContentUri(vol), id),
+                            when {
+                                pdf -> MediaStore.Files.getContentUri(vol)
+                                video -> MediaStore.Video.Media.getContentUri(vol)
+                                else -> MediaStore.Images.Media.getContentUri(vol)
+                            }, id),
                         name = c.getString(ix[1]) ?: "",
                         relPath = (c.getString(ix[2]) ?: "").trimEnd('/'),
                         volume = vol,
@@ -298,7 +315,7 @@ object Repo {
 
     /** Imágenes que hay de verdad en la carpeta (aunque Android no las tenga en su índice). */
     fun filesOnDisk(root: String): List<java.io.File> {
-        val exts = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp", "dng", "mp4", "mov", "3gp", "mkv", "webm", "m4v")
+        val exts = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp", "dng", "mp4", "mov", "3gp", "3g2", "mkv", "webm", "m4v", "avi", "wmv", "flv", "ts", "mts", "m2ts", "mpg", "mpeg", "vob", "ogv", "pdf")
         return java.io.File(ext, root).walkTopDown().maxDepth(4)
             .filter { it.isFile && it.extension.lowercase() in exts && !it.name.startsWith(".") }.take(5000).toList()
     }

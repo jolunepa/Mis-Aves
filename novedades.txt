@@ -1,2 +1,2 @@
-- Arreglado: la app se cerraba al abrir el Collage.
-- Si la app se cierra por un error, al volver a abrirla te ofrece enviar un informe para poder corregirlo.
+- PDF: ahora salen en las carpetas (con su primera página de miniatura y la etiqueta PDF) y se leen dentro de la app, página a página, ampliando con dos dedos. Necesita el permiso "Acceso a todos los archivos".
+- Vídeos: se muestran todos los formatos (MP4, MKV, MOV, AVI, WEBM, 3GP, WMV, FLV, TS, MPG…). Si alguno no se puede reproducir aquí, botón "Abrir con otra app".
