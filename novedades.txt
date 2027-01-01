@@ -1,1 +1,1 @@
-- Vídeos: si el reproductor principal del móvil no puede con un vídeo, se prueba con otro descodificador y abriendo el archivo directamente. Si aun así no se puede, se muestra el motivo.
+- Icono de la app renovado: el diafragma es un poco más pequeño y queda mejor encajado en la pantalla de inicio.
