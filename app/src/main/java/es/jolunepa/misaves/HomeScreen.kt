@@ -338,11 +338,11 @@ fun ModeToggle(tlf: Boolean, onChange: (Boolean) -> Unit) {
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (isTlf) Icon(Icons.Outlined.PhoneAndroid, null, tint = fg, modifier = Modifier.size(26.dp))
-                else Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                    // Carpeta grande con el pajarito dentro
-                    Icon(Icons.Filled.Folder, null, tint = fg, modifier = Modifier.size(38.dp))
-                    Icon(Icons.Filled.FlutterDash, null, tint = if (on) C.Acc else C.Bar, modifier = Modifier.size(22.dp).offset(y = 2.5.dp))
-                }
+                else Icon(
+                    // El logo de la app: diafragma con el pajarito
+                    androidx.compose.ui.res.painterResource(R.drawable.logo_galeria), null,
+                    tint = fg, modifier = Modifier.size(32.dp),
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(if (isTlf) "Teléfono" else "Mi Galería", color = fg, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
             }

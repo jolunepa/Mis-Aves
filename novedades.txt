@@ -1,1 +1,1 @@
-- Icono de la app renovado: el diafragma es un poco más pequeño y queda mejor encajado en la pantalla de inicio.
+- El botón «Mi Galería» lleva ahora el logo de la app (el diafragma con el pajarito) en lugar de la carpeta.
